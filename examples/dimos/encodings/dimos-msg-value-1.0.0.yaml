@@ -1,0 +1,17 @@
+kind: template
+version: 1.0.0
+reads: cbor
+documentation: |
+  A dimos message inside CBOR, as python's encode() writes one: tag 4047 of [<python class>, <LCM bytes>].
+  The part `lcm` holds the message's LCM bytes, so a later entry says which LCM message they are.
+format: cddl
+definition: |
+  dimos-msg = #6.4047([class: tstr, lcm: bstr])
+details_schema:
+  type: object
+  required: [class]
+  additionalProperties: false
+  properties:
+    class: { type: string, pattern: "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$" }
+parts:
+  names: [lcm]

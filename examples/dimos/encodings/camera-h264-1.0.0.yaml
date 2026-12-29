@@ -1,0 +1,5 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  An H.264 Annex B byte stream (start-code delimited NAL units), one access unit per message,
+  with SPS and PPS repeated before every IDR frame so a late subscriber can start decoding.

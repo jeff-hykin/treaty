@@ -1,0 +1,32 @@
+kind: template
+version: 1.0.0
+reads: cbor
+documentation: |
+  A dimos RPC call's arguments, as python's encode((args, kwargs)) writes them:
+  tag 4040 (tuple) of [tag 4040 [positional values...], {name: value...}]. The tuple tags may be missing.
+
+  Decoding binds the payload to `params` the way python and rust do: the i-th positional value is param i,
+  a keyword value is the param of that name. Refused: too many positional values, an unknown keyword,
+  a param given both ways, a param without a default given neither way.
+  Each param is a part holding that param's CBOR value.
+format: cddl
+definition: |
+  call = tuple<[tuple<[* any]>, { * tstr => any }]>
+  tuple<T> = #6.4040(T) / T
+details_schema:
+  type: object
+  required: [params]
+  additionalProperties: false
+  properties:
+    # in call order; a param is a name, or {name: {default: value}} when it may be left out
+    params:
+      type: array
+      items:
+        oneOf:
+          - type: string
+          - type: object
+            minProperties: 1
+            maxProperties: 1
+            additionalProperties: { type: object, required: [default] }
+parts:
+  from_details: /params

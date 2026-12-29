@@ -1,0 +1,217 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Treaty encoding",
+    "type": "object",
+    "required": [
+        "kind",
+        "version"
+    ],
+    "properties": {
+        "kind": {
+            "enum": [
+                "unenforced",
+                "atomic",
+                "template"
+            ]
+        },
+        "version": {
+            "$ref": "#/$defs/semver"
+        },
+        "documentation": {
+            "$ref": "#/$defs/documentation"
+        },
+        "reads": {
+            "type": "string"
+        },
+        "format": {
+            "enum": [
+                "json-schema",
+                "cddl",
+                "lcm",
+                "idl-cdr",
+                "idl-xcdr2",
+                "kaitai",
+                "protobuf"
+            ]
+        },
+        "definition": {
+            "oneOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "object"
+                }
+            ]
+        },
+        "details_schema": {
+            "type": "object"
+        },
+        "parts": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "required": [
+                        "names"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                        "names": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "from_details"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                        "from_details": {
+                            "type": "string",
+                            "pattern": "^(/.*)?$"
+                        }
+                    }
+                }
+            ]
+        },
+        "type": {
+            "type": "string"
+        }
+    },
+    "allOf": [
+        {
+            "if": {
+                "properties": {
+                    "kind": {
+                        "const": "unenforced"
+                    }
+                }
+            },
+            "then": {
+                "required": [
+                    "documentation"
+                ],
+                "propertyNames": {
+                    "enum": [
+                        "kind",
+                        "version",
+                        "documentation"
+                    ]
+                }
+            }
+        },
+        {
+            "if": {
+                "properties": {
+                    "kind": {
+                        "const": "atomic"
+                    }
+                }
+            },
+            "then": {
+                "required": [
+                    "format",
+                    "definition"
+                ],
+                "propertyNames": {
+                    "enum": [
+                        "kind",
+                        "version",
+                        "documentation",
+                        "reads",
+                        "format",
+                        "definition",
+                        "type"
+                    ]
+                }
+            }
+        },
+        {
+            "if": {
+                "properties": {
+                    "kind": {
+                        "const": "template"
+                    }
+                }
+            },
+            "then": {
+                "required": [
+                    "details_schema"
+                ],
+                "dependentRequired": {
+                    "format": [
+                        "definition"
+                    ],
+                    "definition": [
+                        "format"
+                    ]
+                },
+                "propertyNames": {
+                    "enum": [
+                        "kind",
+                        "version",
+                        "documentation",
+                        "reads",
+                        "format",
+                        "definition",
+                        "details_schema",
+                        "parts",
+                        "type"
+                    ]
+                }
+            }
+        }
+    ],
+    "$defs": {
+        "semver": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+        },
+        "fileRef": {
+            "type": "object",
+            "required": [
+                "sha256"
+            ],
+            "oneOf": [
+                {
+                    "required": [
+                        "url"
+                    ]
+                },
+                {
+                    "required": [
+                        "path"
+                    ]
+                }
+            ],
+            "additionalProperties": false,
+            "properties": {
+                "url": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                }
+            }
+        },
+        "documentation": {
+            "oneOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "$ref": "#/$defs/fileRef"
+                }
+            ]
+        }
+    }
+}
