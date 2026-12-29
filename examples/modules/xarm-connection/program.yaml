@@ -10,39 +10,40 @@ version: 0.1.0
 
 follows:
   - dimos-module@2.0.0:
-      name: XArmConnection
-      description: a UFACTORY arm over its SDK; once it reports an error or is stopped from outside dimos it takes no
-        command until clear_errors()
-      runs: { python: "dimos.robot.manipulators.xarm.connection:XArmConnection" }
-      inputs:
-        position_command:
-          encoding: !encoding JointTargets
-          description: joint targets in rad, by joint name (arm/joint1 ..., arm/drive_joint 0 open to 0.85 closed);
-            a joint left out stays; refused once the latest reading is over 0.1 s old, or a target is further than
-            jump_limit_s at the joint's top speed
-          optional: true
-        velocity_command:
-          encoding: !encoding JointSpeeds
-          description: joint speeds in rad/s (jogging); the arm stops by itself when none arrives for
-            2 x deadman_timeout_s
-          optional: true
-      outputs:
-        joint_state:
-          encoding: !encoding XArmJointState
-          description: the arm joints' position (rad), velocity (rad/s) and effort (Nm), about 100 a second; the
-            gripper's position alone in a message of its own, every 10th reading
-          rate_hz: 100
-      config: !encoding Config
-      rpcs:
-        clear_errors:
-          description: clear the arm's error and warning and turn its motors back on; raises XArmError when the arm
-            refuses or is not connected
-          args: !encoding dimos.NoArgs
-          returns: !encoding dimos.ReturnsNothing
-        status:
-          description: a snapshot of the connection (ConnectionModule.status)
-          args: !encoding dimos.NoArgs
-          returns: !encoding ConnectionStatus
+      modules:
+        XArmConnection:
+          description: a UFACTORY arm over its SDK; once it reports an error or is stopped from outside dimos it takes no
+            command until clear_errors()
+          runs: { python: "dimos.robot.manipulators.xarm.connection:XArmConnection" }
+          inputs:
+            position_command:
+              encoding: !encoding JointTargets
+              description: joint targets in rad, by joint name (arm/joint1 ..., arm/drive_joint 0 open to 0.85 closed);
+                a joint left out stays; refused once the latest reading is over 0.1 s old, or a target is further than
+                jump_limit_s at the joint's top speed
+              optional: true
+            velocity_command:
+              encoding: !encoding JointSpeeds
+              description: joint speeds in rad/s (jogging); the arm stops by itself when none arrives for
+                2 x deadman_timeout_s
+              optional: true
+          outputs:
+            joint_state:
+              encoding: !encoding XArmJointState
+              description: the arm joints' position (rad), velocity (rad/s) and effort (Nm), about 100 a second; the
+                gripper's position alone in a message of its own, every 10th reading
+              rate_hz: 100
+          config: !encoding Config
+          rpcs:
+            clear_errors:
+              description: clear the arm's error and warning and turn its motors back on; raises XArmError when the arm
+                refuses or is not connected
+              args: !encoding dimos.NoArgs
+              returns: !encoding dimos.ReturnsNothing
+            status:
+              description: a snapshot of the connection (ConnectionModule.status)
+              args: !encoding dimos.NoArgs
+              returns: !encoding ConnectionStatus
 
 encodings:
   Config:
@@ -118,4 +119,4 @@ imports:
   dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
 
 standards:
-  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: ac23a12d8ad71871c7f64fe70f4cc2904a8ae4c5d0844e3349f881737bfc0d5f }

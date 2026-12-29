@@ -13,19 +13,18 @@ follows:
       # what their servers read
       serves: static
   - http-client@1.0.0:
-      provider: "@dimos-gateway"
-      endpoints:
-        - GET /active: what's running (the page's "Call the dimos gateway" section)
-        - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with, generated from the running dimos
-        - GET /active/modules: lists the running blueprint's modules and their RPCs, which the page calls over zenoh
-  - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      endpoints:
-        - POST /ui/notifications: shows the person a Desktop notification on a click
-  - http-client@1.0.0:
-      provider: dim-controller
-      endpoints:
-        - GET api/status: shows calling another app's public endpoint
+      providers:
+        "@dimos-gateway":
+          endpoints:
+            - GET /active: what's running (the page's "Call the dimos gateway" section)
+            - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with, generated from the running dimos
+            - GET /active/modules: lists the running blueprint's modules and their RPCs, which the page calls over zenoh
+        "@desktop-gateway":
+          endpoints:
+            - POST /ui/notifications: shows the person a Desktop notification on a click
+        dim-controller:
+          endpoints:
+            - GET api/status: shows calling another app's public endpoint
   # what the page may do on zenoh, as zenoh's ACL config (the topic boxes take any topic of these types)
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
@@ -62,10 +61,10 @@ imports:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   zenoh-acl@1.0.0:
     path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
     sha256: a37a3d2686ebaa12bcd3cb7f9cca7dca707d097935231eec4720466c2e5881c1

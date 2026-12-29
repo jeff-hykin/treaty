@@ -207,12 +207,25 @@ Deno.test("standards: requires and links", async () => {
     const tfHash = await sha256Hex(await Deno.readFile(join(repoRoot, "examples/dimos/standards/dimos-tf-module-1.0.0.yaml")))
     const { errors } = await checkEdited((text) => replaceOnce(text, "follows:\n", `follows:
   - dimos-tf-module@1.0.0:
-      module: NotAModule
-      edges: [[world, base_link]]
+      modules:
+        NotAModule:
+          edges: [[world, base_link]]
 `).replace("standards:\n", `standards:
   dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: ${tfHash} }
 `))
-    assertMatch(errors.join("\n"), /\/module is "NotAModule", but no dimos-module@2 entry has that \/name/)
+    assertMatch(errors.join("\n"), /\/modules\/@keys is "NotAModule", but no dimos-module@2 entry has that \/modules\/@keys/)
+})
+
+Deno.test("a standard is followed once", async () => {
+    const { errors } = await checkEdited((text) => text.replace(/\nencodings:\n/, `
+  - dimos-module@2.0.0:
+      modules:
+        Another:
+          runs: { python: "a.b:Another" }
+
+encodings:
+`))
+    assertMatch(errors.join("\n"), /dimos-module@2.0.0 is already followed above/)
 })
 
 Deno.test("one_of accepts any choice, and cddl takes a root and includes", async () => {

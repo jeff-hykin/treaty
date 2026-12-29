@@ -49,13 +49,6 @@
                     }
                 }
             }
-        },
-        "unique": {
-            "type": "array",
-            "items": {
-                "type": "string",
-                "pattern": "^(/.*)?$"
-            }
         }
     },
     "$defs": {

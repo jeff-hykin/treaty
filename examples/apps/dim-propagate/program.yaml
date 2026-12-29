@@ -17,19 +17,19 @@ follows:
         command: cd frontend && deno task dev
         watch: [ frontend/src, frontend/index.html ]
       env:
-        DIMOS_APP.socket: the unix socket `dimos-propagate ui` serves
+        DIMOS_APP.socket: "`dimos-propagate ui` serves its page and API on it"
         DIMOS_APP.dataDir:
           required: false
-          description: where built packs are cached (packs/), the Thor flash tools link, NVIDIA download cache and flash VM disk
-            live (thor/), Rockchip boards' backups and loader (rockchip/), and the Wi-Fi dongle driver's link (wifi/);
-            without it, the temp dir
+          description: caches built packs (packs/), the Thor flash tools, NVIDIA downloads and the flash VM disk (thor/),
+            Rockchip boards' backups and loader (rockchip/) and the Wi-Fi dongle driver (wifi/) there; the temp dir
+            without it
         DIMOS_APP.desktopUrl:
           required: false
-          description: this machine's Desktop, whose theme dimos-propagate hands a page opened outside Desktop, and whose shell
-            prompt POST api/root/start asks
+          description: hands a page opened outside Desktop that Desktop's theme, and asks Desktop's shell prompt
+            through it for POST api/root/start
         DIMOS_APP.name:
           required: false
-          description: the app's name, so Desktop's prompt says Propagate is asking
+          description: names itself in Desktop's prompt, so it says Propagate is asking
       # only dimos-propagate's own page calls these
       private:
         - api/events
@@ -53,13 +53,14 @@ follows:
         - theme.css
         - shell/fonts/*
   - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      endpoints:
-        - POST ui/shell: starts the root helper under sudo (the person presses Run and types the password there) before raw disk
-            reads and writes
-        - GET ui/shell/{id}: waits for that prompt's outcome
-        - GET ui/windows: whether any Desktop window is showing, so POST api/root/start and api/root/service/* refuse at once when
-            nobody can press Run
+      providers:
+        "@desktop-gateway":
+          endpoints:
+            - POST ui/shell: starts the root helper under sudo (the person presses Run and types the password there) before raw disk
+                reads and writes
+            - GET ui/shell/{id}: waits for that prompt's outcome
+            - GET ui/windows: whether any Desktop window is showing, so POST api/root/start and api/root/service/* refuse at once when
+                nobody can press Run
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -518,10 +519,10 @@ follows:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

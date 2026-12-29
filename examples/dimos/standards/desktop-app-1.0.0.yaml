@@ -16,7 +16,8 @@ documentation: |
   - connects: outside origins the pages fetch or open websockets to.
   - css: theme variables the pages read (dimos.yaml's frontend.css and uses."@css"), each with what it's for, or a
     plain list.
-  - env: what the app needs of DIMOS_APP, by field: a reason, or {required, schema, description}.
+  - env: the DIMOS_APP fields the app reads, each with what the app does with it (not what the value is), or
+    {required, schema, description}.
   - private: paths of the app's own API only its own pages call (a trailing * = a subtree).
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"

@@ -28,10 +28,11 @@ version: 0.1.0
 
 follows:
   - dimos-module@2.0.0:
-      name: PointCloudBoxFilter
-      runs: { python: "dimos.mapping.pointclouds.box_filter:PointCloudBoxFilter" }
-      inputs:
-        cloud: !encoding msgs.sensor_msgs.PointCloud2
+      modules:
+        PointCloudBoxFilter:
+          runs: { python: "dimos.mapping.pointclouds.box_filter:PointCloudBoxFilter" }
+          inputs:
+            cloud: !encoding msgs.sensor_msgs.PointCloud2
 
 imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc0... }
@@ -43,8 +44,8 @@ standards:
 ### follows
 
 A list of single-key maps. The key is `<standard>@<exact semver>`; the value is the details, which the standard's
-schema checks. A standard may be followed more than once (one entry per module of a program that has several, one
-per HTTP provider a program calls). Each key needs an entry in `standards`.
+schema checks. Each key appears once: when a program has several of a thing (modules, HTTP providers it calls), the
+standard's details hold all of them, keyed by name. Each key needs an entry in `standards`.
 
 ### The !encoding tag
 
@@ -78,12 +79,11 @@ A standard is a YAML (or JSON) file ([standards/standard.schema.json](standards/
 | `documentation` | no | markdown text, or `{url\|path, sha256}` of a markdown file: what following it means beyond the schema |
 | `requires` | no | other standards a program following this one must also follow: `name@major`, `name@major.minor` or exact |
 | `links` | no | values in the details that must name another entry: `{from: <pointer>, to: <standard>@<version>, key: <pointer>}` |
-| `unique` | no | pointers whose values no two entries of this standard may share (`[/name]`: two modules can't share a name) |
 
-A link's `from` value (each value, when the pointer reaches several) must equal a `key` value of some followed entry
+A link's `from` value (each value, when the pointer reaches several) must equal a `key` value of the followed entry
 of the `to` standard. Pointers are JSON Pointers where `*` reaches every value of an object or array, and `@keys`
-every key of an object. Example: a tf entry's `/module` must be the `/name` of a `dimos-module@2` entry; a module's
-`/runs/executable` must be one of `/executables/@keys` of the `nix-package@1` entry.
+every key of an object. Example: each of a tf entry's `/modules/@keys` must be one of the `dimos-module@2` entry's
+`/modules/@keys`; each `/modules/*/runs/executable` must be one of the `nix-package@1` entry's `/executables/@keys`.
 
 Versions follow semver: a minor version only adds (new optional fields), a major version may break. `follows`
 names an exact version, so a program file says exactly which schema it was checked against.

@@ -17,14 +17,14 @@ follows:
       # (every app gets DIMOS_APP, so naming the variable says nothing). `app check` reports one Desktop doesn't set,
       # and a launch that can't resolve one says so in the app's own log.
       env:
-        DIMOS_APP.socket: the unix socket this server binds (--port stands in outside Desktop)
-        DIMOS_APP.name: the name this app was installed under
+        DIMOS_APP.socket: serves its page and API on it (--port stands in outside Desktop)
+        DIMOS_APP.name: builds its default zenoh prefix (dim-example-bun/apps/<name>) when zenohPrefix is unset
         DIMOS_APP.zenohConnect:
           required: false
-          description: the zenoh endpoint its own session dials
+          description: dials it for its own zenoh session
         DIMOS_APP.zenohPrefix:
           required: false
-          description: this app's own subtree of the namespace
+          description: publishes its stats and echoes under <prefix>/frontend/<topic>
       # paths only this app's own pages may call
       private:
         - api/internal/*
@@ -69,7 +69,7 @@ follows:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

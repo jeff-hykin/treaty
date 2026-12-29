@@ -1,29 +1,36 @@
 version: 1.0.0
 requires: [dimos-tf-module@1]
-unique: [/module]
 links:
-  - { from: /module, to: dimos-tf-module@1, key: /module }
+  - { from: /modules/@keys, to: dimos-tf-module@1, key: /modules/@keys }
 documentation: |
-  A dimos module that drives one physical device described by a USD file.
+  The program's dimos modules that each drive one physical device described by a USD file.
 
-  - module: the dimos-tf-module entry (by module name) this applies to.
-  - usd: the device's USD (url|path + sha256). Its static transforms are published by the module; joints come from
-    its physics joints (excludeFromArticulation joints are loop closures and skipped).
-  - publish_dynamic_tf: frame patterns (USD prim paths, '*' globs) whose moving transforms the module publishes from
-    its joint_state; [] = none. Mimic joints follow their leader.
-  - devices: what the device needs of the machine (a network interface, a serial port, udev rules), as text.
+  - modules: by name (a module the program's dimos-tf-module entry lists), each with:
+    - usd: the device's USD (url|path + sha256). Its static transforms are published by the module; joints come from
+      its physics joints (excludeFromArticulation joints are loop closures and skipped).
+    - publish_dynamic_tf: frame patterns (USD prim paths, '*' globs) whose moving transforms the module publishes from
+      its joint_state; [] = none. Mimic joints follow their leader.
+    - devices: what the device needs of the machine (a network interface, a serial port, udev rules), as text.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
-  required: [module]
+  required: [modules]
   additionalProperties: false
   properties:
-    module: { type: string }
-    usd:
+    modules:
       type: object
-      required: [sha256]
-      oneOf: [{ required: [url] }, { required: [path] }]
+      minProperties: 1
+      additionalProperties: { $ref: "#/$defs/module" }
+  $defs:
+    module:
+      type: object
       additionalProperties: false
-      properties: { url: { type: string }, path: { type: string }, sha256: { type: string, pattern: "^[0-9a-f]{64}$" } }
-    publish_dynamic_tf: { type: array, items: { type: string } }
-    devices: { type: array, items: { type: string } }
+      properties:
+        usd:
+          type: object
+          required: [sha256]
+          oneOf: [{ required: [url] }, { required: [path] }]
+          additionalProperties: false
+          properties: { url: { type: string }, path: { type: string }, sha256: { type: string, pattern: "^[0-9a-f]{64}$" } }
+        publish_dynamic_tf: { type: array, items: { type: string } }
+        devices: { type: array, items: { type: string } }

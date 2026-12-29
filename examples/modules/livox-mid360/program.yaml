@@ -8,22 +8,23 @@ version: 0.1.0
 
 follows:
   - dimos-module@2.0.0:
-      name: Mid360
-      description: a Livox Mid-360 lidar (or a pcap of one) as point clouds and IMU readings
-      runs: { executable: mid360_native }
-      outputs:
-        lidar:
-          encoding: !encoding Mid360Cloud
-          description: one cloud per scan, stamped at its first point, in frame_id; the layout is config.point_format's
-          rate_hz: 10
-        imu:
-          encoding: !encoding Mid360Imu
-          description: the Mid-360's built-in IMU, in imu_frame_id; none when enable_imu is false
-          optional: true
-      # The process reads this as JSON on stdin (Mid360Config.to_config_dict): every key present, null for None.
-      # The Python wrapper's own fields (source_dir, executable, build_command, ...) stay in Python.
-      config: !encoding Config
-      # No rpcs: the Rust process serves only the start/stop every native module has.
+      modules:
+        Mid360:
+          description: a Livox Mid-360 lidar (or a pcap of one) as point clouds and IMU readings
+          runs: { executable: mid360_native }
+          outputs:
+            lidar:
+              encoding: !encoding Mid360Cloud
+              description: one cloud per scan, stamped at its first point, in frame_id; the layout is config.point_format's
+              rate_hz: 10
+            imu:
+              encoding: !encoding Mid360Imu
+              description: the Mid-360's built-in IMU, in imu_frame_id; none when enable_imu is false
+              optional: true
+          # The process reads this as JSON on stdin (Mid360Config.to_config_dict): every key present, null for None.
+          # The Python wrapper's own fields (source_dir, executable, build_command, ...) stay in Python.
+          config: !encoding Config
+          # No rpcs: the Rust process serves only the start/stop every native module has.
   - nix-package@1.0.0:
       # Not a flake: native/rust/default.nix builds every crate of the workspace by its crate name
       # (`nix build -f native/rust dimos-livox`). The path is as it would be with this file at the dimos repo's root.
@@ -109,5 +110,5 @@ imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 
 standards:
-  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: ac23a12d8ad71871c7f64fe70f4cc2904a8ae4c5d0844e3349f881737bfc0d5f }
   nix-package@1.0.0: { path: ../../dimos/standards/nix-package-1.0.0.yaml, sha256: 150ca430f06e57ad2800c66ed4b8d71c5963b56f74c090a1a5db1d9dacf8cbad }

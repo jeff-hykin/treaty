@@ -12,7 +12,7 @@ Where each dimos.yaml key went:
 | `uses."@desktop-gateway".env` | `desktop-app@1.0.0` `env` |
 | `provides.x-private` | `desktop-app@1.0.0` `private` |
 | a flake whose `dimosApp` has `bin/dimos-app-server` / a static `frontend/` | `desktop-app@1.0.0` `serves: {server: ...}` / `serves: static` |
-| `uses.<provider>` endpoints (and `version`, `optional`) | one `http-client@1.0.0` per provider |
+| `uses.<provider>` endpoints (and `version`, `optional`) | `http-client@1.0.0` `providers`, keyed by provider |
 | `provides` (OpenAPI 3.1) | `http-api@1.0.0` (the same document) |
 | `zenoh`, `uses."@zenoh-gateway"` | `zenoh-acl@1.0.0` (`gateway` = the version range) |
 | `caches`, `nix.cache`, the flake's `packages.<system>.dimosApp` | `nix-package@1.0.0` |

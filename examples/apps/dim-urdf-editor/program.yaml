@@ -15,7 +15,7 @@ follows:
       env:
         # what this server reads of DIMOS_APP (backend/main.ts); `app check` says when Desktop doesn't set one,
         # and a launch that can't resolve one says so in this app's log
-        DIMOS_APP.socket: the unix socket this server binds
+        DIMOS_APP.socket: serves its pages and API on it
       # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/state/*
@@ -26,13 +26,14 @@ follows:
         - api/model/*
         - api/events/*
   - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      # the dim-app SDK: the backend pushes state/events to its open pages, openApp finds the App Store among
-      # the installed apps, and the zenoh client asks where the zenoh-gateway and this app's namespace are
-      endpoints:
-        - POST /ui/apps/{pkg}/frontend/{topic}
-        - GET /info/apps
-        - GET /management/gateways/zenoh
+      providers:
+        "@desktop-gateway":
+          # the dim-app SDK: the backend pushes state/events to its open pages, openApp finds the App Store among
+          # the installed apps, and the zenoh client asks where the zenoh-gateway and this app's namespace are
+          endpoints:
+            - POST /ui/apps/{pkg}/frontend/{topic}
+            - GET /info/apps
+            - GET /management/gateways/zenoh
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -410,10 +411,10 @@ follows:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

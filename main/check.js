@@ -105,6 +105,10 @@ export async function checkProgram(programPath, { offline = false } = {}) {
             errors.push(`${where}: key must be <standard>@<exact semver>, like dimos-module@1.3.0`)
             continue
         }
+        if (usedStandards.has(key)) {
+            errors.push(`${where}: ${key} is already followed above; a standard is followed once, with everything in that one entry`)
+            continue
+        }
         usedStandards.add(key)
         let standard = null
         if (!standards[key]) {
@@ -166,13 +170,6 @@ function checkRequiresAndLinks(followed, errors) {
         for (const wanted of entry.standard?.requires ?? []) {
             if (!followed.some((other) => matchesVersionedName(other, wanted))) {
                 errors.push(`${entry.where}: ${entry.name} requires the program to follow ${wanted} too`)
-            }
-        }
-        for (const pointer of entry.standard?.unique ?? []) {
-            const mine = valuesAt(entry.details, pointer)
-            const clash = followed.find((other) => other != entry && other.name == entry.name && other.version == entry.version && valuesAt(other.details, pointer).some((value) => mine.includes(value)))
-            if (clash && followed.indexOf(clash) < followed.indexOf(entry)) {
-                errors.push(`${entry.where}: ${pointer} ${JSON.stringify(mine)} is already used by ${clash.where}`)
             }
         }
         for (const link of entry.standard?.links ?? []) {

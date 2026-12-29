@@ -15,13 +15,13 @@ follows:
       # launch that can't resolve one says so in this app's log. No @desktop-gateway endpoints: it calls Desktop's API
       # for nothing else.
       env:
-        DIMOS_APP.socket: the unix socket this server binds
-        DIMOS_APP.dataDir: its own folder, for its log
-        DIMOS_APP.desktopUrl: Desktop's loopback origin, which the dimos gateway is asked through
+        DIMOS_APP.socket: serves its pages and API on it
+        DIMOS_APP.dataDir: writes its log there
+        DIMOS_APP.desktopUrl: asks the dimos gateway through it
         # the last resort only: GET history/recordings is the answer, and this stands in until it has answered
         DIMOS_APP.recordingsDir:
           required: false
-          description: where recordings go until the gateway has answered
+          description: saves recordings there until the gateway has answered
       # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/events/*
@@ -34,10 +34,11 @@ follows:
         - api/ui/*
         - api/joy
   - http-client@1.0.0:
-      provider: "@dimos-gateway"
-      endpoints:
-        # where recordings go is the dimos gateway's to say (its {path}), not ours: the backend asks it once at start
-        - GET history/recordings: where to write recordings (api/record/start)
+      providers:
+        "@dimos-gateway":
+          endpoints:
+            # where recordings go is the dimos gateway's to say (its {path}), not ours: the backend asks it once at start
+            - GET history/recordings: where to write recordings (api/record/start)
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -447,10 +448,10 @@ imports:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

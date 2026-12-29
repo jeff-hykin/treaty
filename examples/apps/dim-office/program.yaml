@@ -12,15 +12,15 @@ follows:
       # no env: a static app has no server, so it reads none of DIMOS_APP
       serves: static
   - http-client@1.0.0:
-      provider: "@dimos-gateway"
-      endpoints:
-        - GET /active: the running blueprint, whose robot joins the office as LIVE
-        - GET /catalog/blueprints/{name}: its streams, which topics are its odom, goal input, cmd_vel and camera
-        - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with
-  - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      endpoints:
-        - GET /management/gateways/zenoh: dim-app's zenoh client, where the zenoh-gateway and this app's namespace are
+      providers:
+        "@dimos-gateway":
+          endpoints:
+            - GET /active: the running blueprint, whose robot joins the office as LIVE
+            - GET /catalog/blueprints/{name}: its streams, which topics are its odom, goal input, cmd_vel and camera
+            - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with
+        "@desktop-gateway":
+          endpoints:
+            - GET /management/gateways/zenoh: dim-app's zenoh client, where the zenoh-gateway and this app's namespace are
   # what the page does on zenoh (topic names come from the blueprint): the live robot's odom and camera in; its nav
   # goals and key driving out. dimos.yaml has one read rule (odom-and-camera) and one write rule (goals-and-drive);
   # an encoding is per rule, so each is two here.
@@ -58,10 +58,10 @@ imports:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   zenoh-acl@1.0.0:
     path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
     sha256: a37a3d2686ebaa12bcd3cb7f9cca7dca707d097935231eec4720466c2e5881c1

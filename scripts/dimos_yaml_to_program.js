@@ -48,7 +48,7 @@ if (source.connects) {
 if (source.frontend?.css) {
     desktopApp.css = node("frontend", "css")
 }
-const clients = []
+const providers = {}
 let zenohGateway = null
 for (const [provider, value] of Object.entries(source.uses ?? {})) {
     if (provider == "@css") {
@@ -59,7 +59,7 @@ for (const [provider, value] of Object.entries(source.uses ?? {})) {
         zenohGateway = typeof value == "string" ? value : value?.version
         continue
     }
-    const client = { provider }
+    const client = {}
     let endpoints = value
     if (typeof value == "string") {
         client.version = value
@@ -88,7 +88,7 @@ for (const [provider, value] of Object.entries(source.uses ?? {})) {
         client.endpoints = endpoints
     }
     if (client.endpoints || client.version) {
-        clients.push(client)
+        providers[provider] = client
     }
 }
 const provides = source.provides ? node("provides") : null
@@ -97,8 +97,8 @@ if (source.provides?.["x-private"]) {
     provides.delete("x-private")
 }
 follows.push({ "desktop-app@1.0.0": desktopApp })
-for (const client of clients) {
-    follows.push({ "http-client@1.0.0": client })
+if (Object.keys(providers).length) {
+    follows.push({ "http-client@1.0.0": { providers } })
 }
 if (provides) {
     follows.push({ "http-api@1.0.0": provides })

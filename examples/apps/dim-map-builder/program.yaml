@@ -14,13 +14,13 @@ follows:
       # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
       # can't resolve one says so in this app's own log
       env:
-        DIMOS_APP.socket: the unix socket this server binds
-        DIMOS_APP.name: names this install in its links
-        DIMOS_APP.dataDir: its own folder, for the maps it keeps
-        DIMOS_APP.desktopUrl: Desktop's loopback origin, which the gateway is asked through
+        DIMOS_APP.socket: serves its pages and API on it
+        DIMOS_APP.name: builds links to its own pages
+        DIMOS_APP.dataDir: keeps the maps there
+        DIMOS_APP.desktopUrl: asks the gateway through it
         DIMOS_APP.recordingsDir:
           required: false
-          description: where recordings are read from when the gateway can't say
+          description: reads recordings from there when the gateway can't say where
       # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/state/*
@@ -31,38 +31,38 @@ follows:
         - GET api/browse # the Open panel's file browser: lists any folder on this machine
         - PUT api/import # a recording dropped on the page, streamed into the path Desktop handed out
   - http-client@1.0.0:
-      provider: "@dimos-gateway"
-      # The installed dimos's gateway: where recordings live, and Dimensional cloud (logging in is Desktop's Settings →
-      # Dimensional account). The cloud routes need a Desktop with cloud uploads; an older Desktop doesn't serve them, so
-      # it won't install this version.
-      endpoints:
-        # the recordings folder ({ path }): the one authority on where recordings live, asked at startup
-        # (server/src/main.rs), with DIMOS_APP's recordingsDir as the answer when this can't be reached
-        - GET /history/recordings
-        # who is logged in, and queue uploads of the recording
-        - GET /cloud/account
-        - GET /cloud/uploads
-        - POST /cloud/uploads
-        - DELETE /cloud/uploads
-  # Desktop's shared recordings folder: the recording picker lists it and reads each recording's streams; a dropped
-  # recording gets a free path in it.
-  - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      endpoints:
-        - GET /recordings
-        - GET /recordings/{id}
-        - POST /recordings
-        # notifications (dim-app notify.js), with this app's icon as the default
-        - POST /ui/notifications
-        - GET /info/apps/{pkg}/icon
-        # page errors → Desktop's error feed (core/errors.js)
-        - POST /ui/errors
-        # dim-app desktop.js: is the app an AppButton opens installed
-        - GET /info/apps
-        # the dim-app SDK's zenoh client finds the zenoh bridge and this app's namespace here
-        - GET /management/gateways/zenoh
-        # the backend's job/session events relay to the page through Desktop (server/src/desktop.rs)
-        - POST /ui/apps/{pkg}/frontend/{topic}
+      providers:
+        "@dimos-gateway":
+          # The installed dimos's gateway: where recordings live, and Dimensional cloud (logging in is Desktop's Settings →
+          # Dimensional account). The cloud routes need a Desktop with cloud uploads; an older Desktop doesn't serve them, so
+          # it won't install this version.
+          endpoints:
+            # the recordings folder ({ path }): the one authority on where recordings live, asked at startup
+            # (server/src/main.rs), with DIMOS_APP's recordingsDir as the answer when this can't be reached
+            - GET /history/recordings
+            # who is logged in, and queue uploads of the recording
+            - GET /cloud/account
+            - GET /cloud/uploads
+            - POST /cloud/uploads
+            - DELETE /cloud/uploads
+        # Desktop's shared recordings folder: the recording picker lists it and reads each recording's streams; a dropped
+        # recording gets a free path in it.
+        "@desktop-gateway":
+          endpoints:
+            - GET /recordings
+            - GET /recordings/{id}
+            - POST /recordings
+            # notifications (dim-app notify.js), with this app's icon as the default
+            - POST /ui/notifications
+            - GET /info/apps/{pkg}/icon
+            # page errors → Desktop's error feed (core/errors.js)
+            - POST /ui/errors
+            # dim-app desktop.js: is the app an AppButton opens installed
+            - GET /info/apps
+            # the dim-app SDK's zenoh client finds the zenoh bridge and this app's namespace here
+            - GET /management/gateways/zenoh
+            # the backend's job/session events relay to the page through Desktop (server/src/desktop.rs)
+            - POST /ui/apps/{pkg}/frontend/{topic}
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -1405,10 +1405,10 @@ imports:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

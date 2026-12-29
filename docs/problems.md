@@ -22,9 +22,8 @@ names exactly one file, so the cache can't go stale, and `--offline` works for a
 the tf entry. Solution: a standard's `requires:` lists the standards a program must also follow.
 
 **Entries refer to each other by name, with nothing checking the name.** Solution: a standard's `links:` (a value in
-the details must equal a value in another standard's entries: tf `/module` → dimos-module `/name`; a module's
-`/runs/executable` → nix-package `/executables/@keys`), and `unique:` (two modules can't share a name; one
-http-client entry per provider).
+the details must equal a value in another standard's entry: tf `/modules/@keys` → dimos-module `/modules/@keys`; a
+module's `/modules/*/runs/executable` → nix-package `/executables/@keys`).
 
 **A template's parts (MsgValue's LCM bytes) couldn't be reached in real data.** The part names were known, so the
 program file was checked, but the data layer looked for a key `lcm` that doesn't exist (the value is
@@ -34,7 +33,8 @@ program file was checked, but the data layer looked for a key `lcm` that doesn't
 those weren't compiled. Solution: a template use compiles every `!encoding` in its details.
 
 **One program, several modules.** A crate with an XArm6 and an XArm7 module, or a Python package with five modules.
-Solution: `follows` may repeat a standard; dimos-module entries carry a `name`, made `unique`.
+Solution: a standard is followed once; dimos-module's details hold every module, keyed by class name (http-client's
+hold every provider, the same way). A repeated `follows` key is an error.
 
 **LCM int64 and big CBOR integers are BigInt, which JSON Schema has no type for.** Solution: the json-schema layer
 checks a BigInt as a number when it fits in 2^53, and as a string (so `type: integer` fails loudly) when it doesn't.

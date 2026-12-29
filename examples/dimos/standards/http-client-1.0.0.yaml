@@ -1,48 +1,55 @@
 version: 1.0.0
-unique: [/provider]
 documentation: |
-  The program calls another program's HTTP API. Follow it once per provider. Every call outside the program is
-  listed (Desktop refuses undeclared ones), each with why it is made.
+  The program calls other programs' HTTP APIs. Every call outside the program is listed (Desktop refuses undeclared
+  ones), each with why it is made.
 
-  - provider: who serves it: "@dimos-gateway", "@desktop-gateway", "@agentic-gateway", "@launcher", or another
-    program's name.
-  - version: the provider versions it works with, as a range (">=0.5 <0.6"); omitted = any.
-  - optional: the program works without this provider (another app that may not be installed).
-  - endpoints: "METHOD path" ({param} for path parameters), each mapped to why it's called, or to
-    {description, optional (the program works without it), fields (top-level request/response fields it relies on),
-    request / response (the bodies it sends and expects, as !encoding, when they aren't the provider's JSON)}.
-    A bare "METHOD path" string is allowed but should say why.
+  - providers: who serves each API, by name ("@dimos-gateway", "@desktop-gateway", "@agentic-gateway", "@launcher",
+    or another program's name), each with:
+    - version: the provider versions it works with, as a range (">=0.5 <0.6"); omitted = any.
+    - optional: the program works without this provider (another app that may not be installed).
+    - endpoints: "METHOD path" ({param} for path parameters), each mapped to why it's called, or to
+      {description, optional (the program works without it), fields (top-level request/response fields it relies on),
+      request / response (the bodies it sends and expects, as !encoding, when they aren't the provider's JSON)}.
+      A bare "METHOD path" string is allowed but should say why.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
-  required: [provider]
+  required: [providers]
   additionalProperties: false
   properties:
-    provider: { type: string }
-    version: { type: string }
-    optional: { type: boolean }
-    endpoints:
-      type: array
-      items:
-        oneOf:
-          - { type: string, pattern: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+$" }
-          - type: object
-            minProperties: 1
-            maxProperties: 1
-            propertyNames: { pattern: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+$" }
-            additionalProperties:
-              oneOf:
-                - { type: string }
-                - type: object
-                  additionalProperties: false
-                  properties:
-                    description: { type: string }
-                    optional: { type: boolean }
-                    request: { type: object, required: ["!encoding"] }
-                    response: { type: object, required: ["!encoding"] }
-                    fields:
-                      type: object
+    providers:
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#/$defs/provider" }
+  $defs:
+    provider:
+      type: object
+      additionalProperties: false
+      properties:
+        version: { type: string }
+        optional: { type: boolean }
+        endpoints:
+          type: array
+          items:
+            oneOf:
+              - { type: string, pattern: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+$" }
+              - type: object
+                minProperties: 1
+                maxProperties: 1
+                propertyNames: { pattern: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+$" }
+                additionalProperties:
+                  oneOf:
+                    - { type: string }
+                    - type: object
                       additionalProperties: false
                       properties:
-                        request: { type: array, items: { type: string } }
-                        response: { type: array, items: { type: string } }
+                        description: { type: string }
+                        optional: { type: boolean }
+                        request: { type: object, required: ["!encoding"] }
+                        response: { type: object, required: ["!encoding"] }
+                        fields:
+                          type: object
+                          additionalProperties: false
+                          properties:
+                            request: { type: array, items: { type: string } }
+                            response: { type: array, items: { type: string } }

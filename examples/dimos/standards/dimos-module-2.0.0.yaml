@@ -1,12 +1,10 @@
 version: 2.0.0
-unique: [/name]
 links:
-  - { from: /runs/executable, to: nix-package@1, key: /executables/@keys }
+  - { from: /modules/*/runs/executable, to: nix-package@1, key: /executables/@keys }
 documentation: |
-  A dimos module: something the dimos coordinator starts, wires to other modules by stream name, and calls RPCs on.
-  Follow this standard once per module the program provides (a program may provide several).
+  The program's dimos modules. A module is something the dimos coordinator starts, wires to other modules by stream name, and calls RPCs on.
+  The program's modules are listed under modules, by class name (blueprints refer to a module by it). Each has:
 
-  - name: the module's class name; blueprints refer to it by this.
   - runs: how the coordinator starts it. python: "<module path>:<Class>" (runs in a dimos worker process);
     executable: <name> (a native process, named in the program's nix-package executables; it reads the launch line
     on stdin, registers on core/register and serves its own start/stop RPCs).
@@ -29,31 +27,40 @@ documentation: |
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
-  required: [name, runs]
+  required: [modules]
   additionalProperties: false
   properties:
-    name: { type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]*$" }
-    description: { type: string }
-    runs:
-      oneOf:
-        - type: object
-          required: [python]
-          additionalProperties: false
-          properties: { python: { type: string, pattern: "^[\\w.]+:[\\w.]+$" } }
-        - type: object
-          required: [executable]
-          additionalProperties: false
-          properties: { executable: { type: string } }
-    inputs: { $ref: "#/$defs/streams" }
-    outputs: { $ref: "#/$defs/streams" }
-    io: { $ref: "#/$defs/streams" }
-    rpcs: { $ref: "#/$defs/calls" }
-    skills: { $ref: "#/$defs/calls" }
-    config: { $ref: "#/$defs/encoding" }
-    refs:
+    modules:
       type: object
-      additionalProperties: { $ref: "#/$defs/encoding" }
+      minProperties: 1
+      propertyNames: { pattern: "^[A-Za-z_][A-Za-z0-9_]*$" }
+      additionalProperties: { $ref: "#/$defs/module" }
   $defs:
+    module:
+      type: object
+      required: [runs]
+      additionalProperties: false
+      properties:
+        description: { type: string }
+        runs:
+          oneOf:
+            - type: object
+              required: [python]
+              additionalProperties: false
+              properties: { python: { type: string, pattern: "^[\\w.]+:[\\w.]+$" } }
+            - type: object
+              required: [executable]
+              additionalProperties: false
+              properties: { executable: { type: string } }
+        inputs: { $ref: "#/$defs/streams" }
+        outputs: { $ref: "#/$defs/streams" }
+        io: { $ref: "#/$defs/streams" }
+        rpcs: { $ref: "#/$defs/calls" }
+        skills: { $ref: "#/$defs/calls" }
+        config: { $ref: "#/$defs/encoding" }
+        refs:
+          type: object
+          additionalProperties: { $ref: "#/$defs/encoding" }
     encoding: { type: object, required: ["!encoding"] }
     streams:
       type: object

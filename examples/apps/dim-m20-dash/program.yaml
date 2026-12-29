@@ -12,26 +12,26 @@ follows:
       serves:
         server: dimos-app-server
       env:
-        DIMOS_APP.socket: the unix socket this server binds
-        DIMOS_APP.dataDir: 'its own folder, for its log and settings'
-        DIMOS_APP.desktopUrl: 'Desktop''s loopback origin, which the dimos gateway is asked through'
+        DIMOS_APP.socket: serves its pages and API on it
+        DIMOS_APP.dataDir: writes its log and settings there
+        DIMOS_APP.desktopUrl: asks the dimos gateway through it
         DIMOS_APP.recordingsDir:
           required: false
-          description: where recordings go until the gateway has answered
+          description: saves recordings there until the gateway has answered
   - http-client@1.0.0:
-      provider: "@dimos-gateway"
-      endpoints:
-        - GET history/recordings
-        - GET active
-        - GET active/streams
-        - 'GET active/streams/{name}/peek'
-        - GET active/modules
-        - 'POST active/modules/{id}/rpcs/{name}'
-        - GET msgs.js
-  - http-client@1.0.0:
-      provider: "@desktop-gateway"
-      endpoints:
-        - GET management/gateways/zenoh
+      providers:
+        "@dimos-gateway":
+          endpoints:
+            - GET history/recordings
+            - GET active
+            - GET active/streams
+            - 'GET active/streams/{name}/peek'
+            - GET active/modules
+            - 'POST active/modules/{id}/rpcs/{name}'
+            - GET msgs.js
+        "@desktop-gateway":
+          endpoints:
+            - GET management/gateways/zenoh
   - http-api@1.0.0:
       info:
         x-when: 'you need to monitor a Deep Robotics M20 quadruped''s computers, record them, or command it through a blueprint'
@@ -376,10 +376,10 @@ imports:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
+    sha256: bd0f30553274fe9b3eec3d49062f3039430d32053341bbec665926981754db1c
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75

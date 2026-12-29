@@ -1,37 +1,44 @@
 version: 1.0.0
 requires: [dimos-module@2]
-unique: [/module]
 links:
-  - { from: /module, to: dimos-module@2, key: /name }
+  - { from: /modules/@keys, to: dimos-module@2, key: /modules/@keys }
 documentation: |
-  A dimos module that publishes transforms (tf) between coordinate frames.
+  The program's dimos modules that publish transforms (tf) between coordinate frames.
 
-  - module: the dimos-module entry (by name) this applies to.
-  - frames_local: role -> frame name, put under the module's blueprint namespace (robot1/base_link).
-  - frames_global: role -> frame name shared by every module (world, map).
-    A frame name is a string, or {config: <field>, default: <name>} when a config field sets it.
-  - edges: [parent role, child role] pairs the module publishes; the tf buffer refuses any other edge from it.
-    {edge: [parent, child], when: <config field>} is an edge published only while that boolean field is true.
-  The module publishes tf_msgs.TFMessage on its tf output; the coordinator checks that every frame has one parent.
+  - modules: by name (a module the program's dimos-module entry lists), each with:
+    - frames_local: role -> frame name, put under the module's blueprint namespace (robot1/base_link).
+    - frames_global: role -> frame name shared by every module (world, map).
+      A frame name is a string, or {config: <field>, default: <name>} when a config field sets it.
+    - edges: [parent role, child role] pairs the module publishes; the tf buffer refuses any other edge from it.
+      {edge: [parent, child], when: <config field>} is an edge published only while that boolean field is true.
+  Each publishes tf_msgs.TFMessage on its tf output; the coordinator checks that every frame has one parent.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
-  required: [module, edges]
+  required: [modules]
   additionalProperties: false
   properties:
-    module: { type: string }
-    frames_local: { $ref: "#/$defs/frames" }
-    frames_global: { $ref: "#/$defs/frames" }
-    edges:
-      type: array
-      items:
-        oneOf:
-          - { $ref: "#/$defs/edge" }
-          - type: object
-            required: [edge, when]
-            additionalProperties: false
-            properties: { edge: { $ref: "#/$defs/edge" }, when: { type: string } }
+    modules:
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#/$defs/module" }
   $defs:
+    module:
+      type: object
+      required: [edges]
+      additionalProperties: false
+      properties:
+        frames_local: { $ref: "#/$defs/frames" }
+        frames_global: { $ref: "#/$defs/frames" }
+        edges:
+          type: array
+          items:
+            oneOf:
+              - { $ref: "#/$defs/edge" }
+              - type: object
+                required: [edge, when]
+                additionalProperties: false
+                properties: { edge: { $ref: "#/$defs/edge" }, when: { type: string } }
     edge: { type: array, prefixItems: [{ type: string }, { type: string }], minItems: 2, maxItems: 2 }
     frames:
       type: object

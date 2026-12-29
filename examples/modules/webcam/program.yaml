@@ -7,32 +7,34 @@ version: 0.1.0
 
 follows:
   - dimos-module@2.0.0:
-      name: WebcamModule
-      runs: { python: "dimos.hardware.sensors.camera.module:WebcamModule" }
-      outputs:
-        color_image:
-          encoding: !encoding CameraImage
-          description: >-
-            every frame the camera delivers (hardware.fps is a request the driver may not honour); when frequency > 0,
-            only the sharpest frame of each 1/frequency window
-          rate_hz: 15
-        camera_info:
-          encoding: !encoding CameraCalibration
-          description: hardware.camera_info, re-stamped with the current time
-          rate_hz: 1
-        tf:
-          encoding: !encoding msgs.tf2_msgs.TFMessage
-          description: "config.transform (base_link -> camera_link) and camera_link -> camera_optical; nothing when transform is null"
-          rate_hz: 1
-      config: !encoding Config
+      modules:
+        WebcamModule:
+          runs: { python: "dimos.hardware.sensors.camera.module:WebcamModule" }
+          outputs:
+            color_image:
+              encoding: !encoding CameraImage
+              description: >-
+                every frame the camera delivers (hardware.fps is a request the driver may not honour); when frequency > 0,
+                only the sharpest frame of each 1/frequency window
+              rate_hz: 15
+            camera_info:
+              encoding: !encoding CameraCalibration
+              description: hardware.camera_info, re-stamped with the current time
+              rate_hz: 1
+            tf:
+              encoding: !encoding msgs.tf2_msgs.TFMessage
+              description: "config.transform (base_link -> camera_link) and camera_link -> camera_optical; nothing when transform is null"
+              rate_hz: 1
+          config: !encoding Config
 
   - dimos-tf-module@1.0.0:
-      module: WebcamModule
-      # transform.frame_id / child_frame_id may rename base and camera; optical is fixed in the code
-      frames_local: { base: base_link, camera: camera_link, optical: camera_optical }
-      edges:
-        - [base, camera]
-        - [camera, optical]
+      modules:
+        WebcamModule:
+          # transform.frame_id / child_frame_id may rename base and camera; optical is fixed in the code
+          frames_local: { base: base_link, camera: camera_link, optical: camera_optical }
+          edges:
+            - [base, camera]
+            - [camera, optical]
 
 encodings:
   # OpenCV's BGR frame converted to rgb8; frame_id is "camera_optical", or "<hardware.frame_id_prefix>/camera_optical"
@@ -117,5 +119,5 @@ imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 
 standards:
-  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
-  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: 570d11cdc9677283cf0f9a0f09ef85b6406b1d3b61db66506bc90492a49b03cd }
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: ac23a12d8ad71871c7f64fe70f4cc2904a8ae4c5d0844e3349f881737bfc0d5f }
+  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: ccc6684ac846ec4f20b7d057522baf4c56bfe716b96e626381976c2661a2cbd1 }

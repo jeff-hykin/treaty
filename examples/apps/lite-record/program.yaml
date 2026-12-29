@@ -87,8 +87,8 @@ follows:
         --dimos-desktop--terminal--bg: command output box (USB mount, lidar network)
         --dimos-desktop--terminal--fg: command output box text
       env:
-        DIMOS_APP.socket: the unix socket the recorder serves its page and API on (--port stands in outside Desktop)
-        DIMOS_APP.dataDir: where the settings live (settings.json), since an update replaces the checkout
+        DIMOS_APP.socket: serves its page and API on it (--port stands in outside Desktop)
+        DIMOS_APP.dataDir: keeps settings.json there, since an update replaces the checkout
       # only this app's own page calls these
       private:
         - app.js
@@ -210,7 +210,7 @@ follows:
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml
-    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+    sha256: b486641ffc3fbd697766bc5b5a4fa5d034ec679918a6eddd6e44b0434030c4ba
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
     sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75
