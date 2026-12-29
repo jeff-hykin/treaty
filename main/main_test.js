@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1"
 import { dirname, fromFileUrl, join } from "jsr:@std/path@1"
-import { encode as encodeCbor } from "https://esm.sh/cbor-x@1.6.0"
+import { decode as decodeCbor, encode as encodeCbor } from "https://esm.sh/cbor-x@1.6.0"
 import { gzipSync, zipSync } from "https://esm.sh/fflate@0.8.2"
 import { compress as compressLz4 } from "https://esm.sh/lz4js@0.2.0"
 import { checkProgram } from "./check.js"
@@ -9,12 +9,12 @@ import { builtins } from "./encodings/index.js"
 import { sha256Hex } from "./refs.js"
 
 const repoRoot = join(dirname(fromFileUrl(import.meta.url)), "..")
-const example = join(repoRoot, "examples/box-filter/program.yaml")
+const example = join(repoRoot, "examples/modules/box-filter/program.yaml")
 const exampleText = await Deno.readTextFile(example)
 
 /** writes the example with `edit` applied, next to the original so its relative paths still work */
 async function checkEdited(edit) {
-    const path = join(repoRoot, "examples/box-filter", `.test-${crypto.randomUUID()}.yaml`)
+    const path = join(repoRoot, "examples/modules/box-filter", `.test-${crypto.randomUUID()}.yaml`)
     await Deno.writeTextFile(path, edit(exampleText))
     try {
         return await checkProgram(path, { offline: true })
@@ -34,9 +34,9 @@ Deno.test("the example passes, fetching its urls", async () => {
 })
 
 Deno.test("a wrong hash fails", async () => {
-    const { errors } = await checkEdited((text) => text.replace(/(dimos-rpc-call-1\.0\.0\.yaml, sha256: )[0-9a-f]/, "$1x"))
+    const { errors } = await checkEdited((text) => text.replace(/(encodings\/index\.yaml, sha256: )[0-9a-f]/, "$1x"))
     assertMatch(errors.join("\n"), /sha256 must be 64 lowercase hex/)
-    const second = await checkEdited((text) => text.replace(/(dimos-rpc-call-1\.0\.0\.yaml, sha256: )([0-9a-f])/, (_, prefix, digit) => prefix + (digit == "0" ? "1" : "0")))
+    const second = await checkEdited((text) => text.replace(/(encodings\/index\.yaml, sha256: )([0-9a-f])/, (_, prefix, digit) => prefix + (digit == "0" ? "1" : "0")))
     assertMatch(second.errors.join("\n"), /hash mismatch/)
 })
 
@@ -56,10 +56,10 @@ Deno.test("a template's details are checked", async () => {
 })
 
 Deno.test("a followed standard needs a standards entry with the same version", async () => {
-    const missing = await checkEdited((text) => replaceOnce(text, "  dimos-module@1.3.0: {", "  dimos-module@1.4.0: {"))
-    assertMatch(missing.errors.join("\n"), /no entry for dimos-module@1.3.0/)
-    const mismatch = await checkEdited((text) => text.replaceAll("dimos-module@1.3.0", "dimos-module@1.4.0"))
-    assertMatch(mismatch.errors.join("\n"), /file is version 1.3.0, key says 1.4.0/)
+    const missing = await checkEdited((text) => replaceOnce(text, "  dimos-module@2.0.0: {", "  dimos-module@2.1.0: {"))
+    assertMatch(missing.errors.join("\n"), /no entry for dimos-module@2.0.0/)
+    const mismatch = await checkEdited((text) => text.replaceAll("dimos-module@2.0.0", "dimos-module@2.1.0"))
+    assertMatch(mismatch.errors.join("\n"), /file is version 2.0.0, key says 2.1.0/)
 })
 
 Deno.test("the standard's schema checks the details", async () => {
@@ -68,7 +68,9 @@ Deno.test("the standard's schema checks the details", async () => {
 })
 
 Deno.test("names must resolve, may not loop, and may not reuse a built-in", async () => {
-    const unknown = await checkEdited((text) => replaceOnce(text, "cloud: !encoding PointCloud2", "cloud: !encoding PointCloud3"))
+    const unknownImport = await checkEdited((text) => replaceOnce(text, "dimos.Bool", "dimoz.Bool"))
+    assertMatch(unknownImport.errors.join("\n"), /no import named "dimoz"/)
+    const unknown = await checkEdited((text) => replaceOnce(text, "cloud: !encoding msgs.sensor_msgs.PointCloud2", "cloud: !encoding PointCloud3"))
     assertMatch(unknown.errors.join("\n"), /no encoding named "PointCloud3"/)
     const loop = await checkEdited((text) => replaceOnce(text, "encodings:\n", "encodings:\n  LoopA: LoopB\n  LoopB: LoopA\n"))
     assertMatch(loop.errors.join("\n"), /refers back to itself/)
@@ -77,14 +79,14 @@ Deno.test("names must resolve, may not loop, and may not reuse a built-in", asyn
 })
 
 Deno.test("a bad inline definition fails", async () => {
-    const { errors } = await checkEdited((text) => replaceOnce(text, "rule: tstr / null", "rule: tstr /"))
-    assertMatch(errors.join("\n"), /bad cddl definition/)
+    const { errors } = await checkEdited((text) => replaceOnce(text, "schema: { type: number,", "schema: { type: numbr,"))
+    assertMatch(errors.join("\n"), /bad json-schema definition/)
 })
 
 Deno.test("data: lcm, json schema and at: run on real bytes", async () => {
     const { errors, table } = await checkProgram(example)
     assertEquals(errors, [])
-    const data = (name) => Deno.readFile(join(repoRoot, "examples/box-filter/data", name))
+    const data = (name) => Deno.readFile(join(repoRoot, "examples/modules/box-filter/data", name))
     const notes = []
     assertEquals(decodeWith(table.get("BoxSize").node, await data("box-size.lcm.bin"), notes), { x: 0.4, y: 0.4, z: 0.3 })
     let failure = null
@@ -183,4 +185,32 @@ Deno.test("idl reads CDR and XCDR2, each refusing the other", async () => {
         }
         assert(threw, `${name} accepted bad data`)
     }
+})
+
+Deno.test("data: a template's located part (MsgValue's lcm bytes) is checked", async () => {
+    const { errors, table } = await checkProgram(example)
+    assertEquals(errors, [])
+    const { Tag } = await import("https://esm.sh/cbor-x@1.6.0")
+    const lcmBytes = await Deno.readFile(join(repoRoot, "examples/modules/box-filter/data", "box-size-zero-height.lcm.bin"))
+    // what the cbor layer before it hands on: the decoded tag
+    const value = decodeCbor(encodeCbor(new Tag(["dimos.msgs.geometry_msgs.Vector3:Vector3", lcmBytes], 4047)))
+    let failure = null
+    try {
+        decodeWith(table.get("BoxSizeValue").node, value, [])
+    } catch (error) {
+        failure = error.message
+    }
+    assertMatch(failure, /at lcm.*at z.*must be > 0/)
+})
+
+Deno.test("standards: requires and links", async () => {
+    const tfHash = await sha256Hex(await Deno.readFile(join(repoRoot, "examples/dimos/standards/dimos-tf-module-1.0.0.yaml")))
+    const { errors } = await checkEdited((text) => replaceOnce(text, "follows:\n", `follows:
+  - dimos-tf-module@1.0.0:
+      module: NotAModule
+      edges: [[world, base_link]]
+`).replace("standards:\n", `standards:
+  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: ${tfHash} }
+`))
+    assertMatch(errors.join("\n"), /\/module is "NotAModule", but no dimos-module@2 entry has that \/name/)
 })

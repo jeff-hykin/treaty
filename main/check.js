@@ -8,6 +8,26 @@ const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..")
 const standardSchema = JSON.parse(await Deno.readTextFile(`${repoRoot}/standards/standard.schema.json`))
 const encodingSchema = JSON.parse(await Deno.readTextFile(`${repoRoot}/encodings/encoding.schema.json`))
 
+const refSchema = {
+    type: "object",
+    required: ["sha256"],
+    oneOf: [{ required: ["url"] }, { required: ["path"] }],
+    additionalProperties: false,
+    properties: { url: { type: "string" }, path: { type: "string" }, sha256: { type: "string" } },
+}
+
+const librarySchema = {
+    type: "object",
+    required: ["encodings"],
+    additionalProperties: false,
+    properties: {
+        version: { type: "string", pattern: semverPattern.source },
+        documentation: { type: "string" },
+        encodings: { type: "object" },
+        imports: { type: "object", additionalProperties: refSchema },
+    },
+}
+
 const programSchema = {
     type: "object",
     required: ["name", "version", "follows"],
@@ -20,6 +40,7 @@ const programSchema = {
             items: { type: "object", minProperties: 1, maxProperties: 1 },
         },
         encodings: { type: "object" },
+        imports: { type: "object", additionalProperties: refSchema },
         standards: {
             type: "object",
             additionalProperties: {
@@ -63,10 +84,11 @@ export async function checkProgram(programPath, { offline = false } = {}) {
         return { errors, notes, table: new Map() }
     }
 
-    const compiler = makeCompiler({ table: program.encodings ?? {}, context, errors, notes })
+    const libraries = new Map()
+    const compiler = makeCompiler({ table: program.encodings ?? {}, imports: program.imports ?? {}, context, errors, notes, libraries, where: "encodings" })
     for (const name of Object.keys(program.encodings ?? {})) {
-        if (builtins.has(name)) {
-            errors.push(`encodings.${name}: "${name}" is a built-in encoding name`)
+        if (builtins.has(name) || name.includes(".")) {
+            errors.push(`encodings.${name}: "${name}" is ${name.includes(".") ? "dotted (dots reach into imports)" : "a built-in encoding name"}`)
             continue
         }
         await compiler.compileTableEntry(name)
@@ -74,6 +96,7 @@ export async function checkProgram(programPath, { offline = false } = {}) {
 
     const standards = program.standards ?? {}
     const usedStandards = new Set()
+    const followed = []
     for (const [index, entry] of program.follows.entries()) {
         const [key, details] = Object.entries(entry)[0]
         const where = `follows[${index}].${key}`
@@ -83,26 +106,85 @@ export async function checkProgram(programPath, { offline = false } = {}) {
             continue
         }
         usedStandards.add(key)
+        let standard = null
         if (!standards[key]) {
             errors.push(`${where}: no entry for ${key} in standards`)
-            continue
+        } else {
+            standard = await loadStandard(standards[key], keyMatch[2], `standards.${key}`, context, errors, notes)
         }
-        const standard = await loadStandard(standards[key], keyMatch[2], `standards.${key}`, context, errors, notes)
         if (standard) {
             for (const problem of checkAgainstSchema(standard.schema, details ?? {})) {
                 errors.push(`${where}: ${problem}`)
             }
         }
+        followed.push({ name: keyMatch[1], version: keyMatch[2], details: details ?? {}, standard, where })
         for (const [path, expression] of findEncodings(details, where)) {
             await compiler.compile(expression, path)
         }
     }
+    checkRequiresAndLinks(followed, errors)
     for (const key of Object.keys(standards)) {
         if (!usedStandards.has(key)) {
             notes.push(`standards.${key}: not followed by anything`)
         }
     }
-    return { errors, notes, table: compiler.compiledTable }
+    return { errors, notes, table: compiler.compiledTable, compileName: (name) => compiler.compile(name, name) }
+}
+
+/** does a followed standard match "name@1" (a major), "name@1.2" or "name@1.2.3" */
+function matchesVersionedName(entry, wanted) {
+    const at = wanted.lastIndexOf("@")
+    const name = wanted.slice(0, at)
+    const version = wanted.slice(at + 1)
+    return entry.name == name && (entry.version == version || entry.version.startsWith(`${version}.`))
+}
+
+/** the values a JSON pointer reaches; a "*" piece reaches every value, "@keys" every key */
+function valuesAt(value, pointer) {
+    let values = [value]
+    for (const rawPiece of pointer.split("/").slice(1)) {
+        const piece = rawPiece.replaceAll("~1", "/").replaceAll("~0", "~")
+        values = values.flatMap((item) => {
+            if (item == null || typeof item != "object") {
+                return []
+            }
+            if (piece == "*") {
+                return Object.values(item)
+            }
+            if (piece == "@keys") {
+                return Object.keys(item)
+            }
+            return piece in item ? [item[piece]] : []
+        })
+    }
+    return values
+}
+
+/** a standard's requires: (other standards the program must follow too) and links: (values naming another entry) */
+function checkRequiresAndLinks(followed, errors) {
+    for (const entry of followed) {
+        for (const wanted of entry.standard?.requires ?? []) {
+            if (!followed.some((other) => matchesVersionedName(other, wanted))) {
+                errors.push(`${entry.where}: ${entry.name} requires the program to follow ${wanted} too`)
+            }
+        }
+        for (const pointer of entry.standard?.unique ?? []) {
+            const mine = valuesAt(entry.details, pointer)
+            const clash = followed.find((other) => other != entry && other.name == entry.name && other.version == entry.version && valuesAt(other.details, pointer).some((value) => mine.includes(value)))
+            if (clash && followed.indexOf(clash) < followed.indexOf(entry)) {
+                errors.push(`${entry.where}: ${pointer} ${JSON.stringify(mine)} is already used by ${clash.where}`)
+            }
+        }
+        for (const link of entry.standard?.links ?? []) {
+            const targets = followed.filter((other) => matchesVersionedName(other, link.to))
+            const keys = new Set(targets.flatMap((target) => valuesAt(target.details, link.key)))
+            for (const value of valuesAt(entry.details, link.from)) {
+                if (!keys.has(value)) {
+                    errors.push(`${entry.where}: ${link.from} is ${JSON.stringify(value)}, but no ${link.to} entry has that ${link.key}`)
+                }
+            }
+        }
+    }
 }
 
 async function loadStandard(ref, expectedVersion, where, context, errors, notes) {
@@ -151,8 +233,47 @@ function partsFromDetails(details, pointer) {
     return value.map((item) => (typeof item == "string" ? item : Object.keys(item)[0]))
 }
 
-function makeCompiler({ table, context, errors, notes }) {
+function makeCompiler({ table, imports, context, errors, notes, libraries, where }) {
     const compiledTable = new Map()
+
+    /** the compiler of an imported encodings file, by its alias in imports: */
+    async function library(alias, path) {
+        const ref = imports[alias]
+        if (!ref) {
+            errors.push(`${path}: no import named "${alias}"`)
+            return null
+        }
+        if (libraries.has(ref.sha256)) {
+            return libraries.get(ref.sha256)
+        }
+        libraries.set(ref.sha256, null)
+        let loaded
+        try {
+            loaded = await context.readRef(ref)
+        } catch (error) {
+            errors.push(`${path}: import ${alias}: ${error.message}`)
+            return null
+        }
+        if (loaded.bytes == null) {
+            notes.push(`${path}: import ${alias}: ${loaded.unchecked}`)
+            return null
+        }
+        const file = parseYaml(new TextDecoder().decode(loaded.bytes))
+        const problems = checkAgainstSchema(librarySchema, file)
+        if (problems.length) {
+            errors.push(...problems.map((problem) => `${path}: import ${alias} (${loaded.where}): ${problem}`))
+            return null
+        }
+        const libraryContext = { ...context, baseDir: loaded.baseDir, readRef: (innerRef) => readRef(innerRef, { baseDir: loaded.baseDir, offline: context.offline }) }
+        const libraryCompiler = makeCompiler({ table: file.encodings, imports: file.imports ?? {}, context: libraryContext, errors, notes, libraries, where: `${alias}(${loaded.where})` })
+        libraries.set(ref.sha256, libraryCompiler)
+        return libraryCompiler
+    }
+
+    function splitDotted(name) {
+        const dot = name.indexOf(".")
+        return dot == -1 ? null : [name.slice(0, dot), name.slice(dot + 1)]
+    }
     const inProgress = new Set()
     const encodingFiles = new Map()
 
@@ -165,7 +286,7 @@ function makeCompiler({ table, context, errors, notes }) {
             return null
         }
         inProgress.add(name)
-        const result = await compile(table[name], `encodings.${name}`)
+        const result = await compile(table[name], `${where}.${name}`)
         inProgress.delete(name)
         compiledTable.set(name, result)
         return result
@@ -253,6 +374,11 @@ function makeCompiler({ table, context, errors, notes }) {
                 }
                 return { node: { kind: "builtin", module, definition: {}, path }, parts: null }
             }
+            const dotted = splitDotted(expression)
+            if (dotted) {
+                const libraryCompiler = await library(dotted[0], path)
+                return libraryCompiler && libraryCompiler.compile(dotted[1], path)
+            }
             if (!(expression in table)) {
                 errors.push(`${path}: no encoding named "${expression}"`)
                 return null
@@ -282,6 +408,11 @@ function makeCompiler({ table, context, errors, notes }) {
         const { use, ...details } = expression
         const hasDetails = Object.keys(details).length > 0
         let target = use
+        const dotted = typeof use == "string" ? splitDotted(use) : null
+        if (dotted) {
+            const libraryCompiler = await library(dotted[0], path)
+            return libraryCompiler && libraryCompiler.compileUse({ ...details, use: dotted[1] }, path)
+        }
         if (typeof use == "string" && !builtins.has(use)) {
             if (!(use in table)) {
                 errors.push(`${path}: no encoding named "${use}"`)
@@ -291,6 +422,11 @@ function makeCompiler({ table, context, errors, notes }) {
                 return compile(use, path)
             }
             target = chaseName(use)
+            const chasedDotted = typeof target == "string" ? splitDotted(target) : null
+            if (chasedDotted) {
+                const libraryCompiler = await library(chasedDotted[0], path)
+                return libraryCompiler && libraryCompiler.compileUse({ ...details, use: chasedDotted[1] }, path)
+            }
             if (typeof target == "string" && !builtins.has(target)) {
                 errors.push(`${path}: ${use} takes no details (only a built-in schema language or a template does)`)
                 return null
@@ -352,19 +488,24 @@ function makeCompiler({ table, context, errors, notes }) {
             errors.push(...problems.map((problem) => `${path}: details for ${loaded.where}: ${problem}`))
             return null
         }
+        // encodings written inside the details (a module-ref's protocols) are checked too
+        for (const [innerPath, innerExpression] of findEncodings(details, `${path}.details`)) {
+            await compile(innerExpression, innerPath)
+        }
         let parts = null
         try {
             parts = file.parts?.names ?? (file.parts?.from_details != null ? partsFromDetails(details, file.parts.from_details) : null)
         } catch (error) {
             errors.push(`${path}: ${error.message}`)
         }
-        return { node: { kind: "file", loaded, path, details }, parts }
+        return { node: { kind: "file", loaded, path, details }, parts, locate: file.parts?.locate ?? null }
     }
 
     async function compileList(list, path) {
         const items = []
         let parts = null
         let anyPartsKnown = false
+        const locate = {}
         for (const [index, item] of list.entries()) {
             const itemPath = `${path}[${index}]`
             if (item && typeof item == "object" && !Array.isArray(item) && "at" in item) {
@@ -386,7 +527,8 @@ function makeCompiler({ table, context, errors, notes }) {
                     notes.push(`${itemPath}: the entries before it name no parts, so "${at[0]}" was not checked`)
                 }
                 const inner = await compile(encodings, `${itemPath}.encodings`)
-                items.push({ kind: "at", address: at, node: inner?.node ?? null, path: itemPath })
+                const located = locate[at[0]] ? [...locate[at[0]], ...at.slice(1)] : null
+                items.push({ kind: "at", address: at, located, node: inner?.node ?? null, path: itemPath })
                 continue
             }
             const compiled = await compile(item, itemPath)
@@ -395,9 +537,10 @@ function makeCompiler({ table, context, errors, notes }) {
                 parts = [...new Set([...(parts ?? []), ...compiled.parts])]
                 anyPartsKnown = true
             }
+            Object.assign(locate, compiled?.locate ?? {})
         }
         return { node: { kind: "list", items, path }, parts }
     }
 
-    return { compile, compileTableEntry, compiledTable }
+    return { compile, compileUse, compileTableEntry, compiledTable }
 }

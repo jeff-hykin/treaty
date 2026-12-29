@@ -1,6 +1,21 @@
 import { checkAgainstSchema, compileSchema, fileRefSchema } from "../schemas.js"
 import { loadDefinitionText } from "./_input.js"
 
+// LCM's int64 and CBOR's big integers arrive as BigInt, which JSON Schema has no type for: check them as numbers
+// when they fit, and as a string (so `type: integer` fails loudly) when they don't
+function withSafeIntegers(value) {
+    if (typeof value == "bigint") {
+        return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value.toString()
+    }
+    if (Array.isArray(value)) {
+        return value.map(withSafeIntegers)
+    }
+    if (value != null && typeof value == "object" && !(value instanceof Uint8Array)) {
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withSafeIntegers(item)]))
+    }
+    return value
+}
+
 export default {
     name: "json-schema",
     type: "schema-language",
@@ -27,7 +42,7 @@ export default {
     },
     // checks a value (a json, yaml, toml or cbor layer's output); hands it on unchanged
     decode(input, definition) {
-        const problems = checkAgainstSchema(definition.schema, input)
+        const problems = checkAgainstSchema(definition.schema, withSafeIntegers(input))
         if (problems.length) {
             throw new Error(problems.join("; "))
         }

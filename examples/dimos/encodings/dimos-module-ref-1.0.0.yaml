@@ -1,0 +1,34 @@
+kind: template
+version: 1.0.0
+reads: json
+documentation: |
+  A config value naming another module of the same blueprint, which this module will call or listen to.
+
+  The value is the instance name of a module in the blueprint ("calculator", "robot1/mapper"), or null: the
+  coordinator picks the one module that implements every protocol (an error when several do, or none do and it isn't
+  optional). This is how a Python module's `calc: ComputeSpec` annotation is resolved today.
+
+  Details: implements, a list of protocols; each is a subset of a dimos-module@2 entry (inputs, outputs, rpcs,
+  skills; same shapes), written inline. optional: true lets none match (the value stays null).
+  Checked when the blueprint is built: the named module's program file must have each rpc with args and returns
+  its encodings accept, each output with the same encoding, and each input.
+format: json-schema
+definition:
+  type: [string, "null"]
+details_schema:
+  type: object
+  required: [implements]
+  additionalProperties: false
+  properties:
+    optional: { type: boolean }
+    implements:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          inputs: { type: object }
+          outputs: { type: object }
+          rpcs: { type: object }
+          skills: { type: object }

@@ -1,0 +1,23 @@
+# dimos's own encodings: import this file (as dimos, say) and name them dimos.<Name>.
+version: 1.0.0
+documentation: |
+  RpcCall, MsgValue and ModuleRef are templates (give their details beside use:). The rest are small CDDL types for
+  RPC arguments and returns, which arrive as CBOR values.
+encodings:
+  RpcCall: { use: { path: dimos-rpc-call-1.0.0.yaml, sha256: 53805a22df7e48b570e606c994e18f76154d6cd7fa556db5b1f174ad79cd1df9 } }
+  MsgValue: { use: { path: dimos-msg-value-1.0.0.yaml, sha256: 93789dc504e9fb925ebc1ba177a38e7dfc356769e2f70ba9073da652ab989658 } }
+  ModuleRef: { use: { path: dimos-module-ref-1.0.0.yaml, sha256: 7f251ceafb2d9ef3b2141c0f5c5f9bc207158cfd8b281f6a99076271cd2f5b42 } }
+  CameraH264: { use: { path: camera-h264-1.0.0.yaml, sha256: 78a9fd645e52b61986a1fbdfc762dca1221e0fd79843823e436e3feebf8e7584 } }
+  # an RPC with no arguments: python sends ((), {})
+  NoArgs: [cbor, { use: RpcCall, params: [] }]
+  # an RPC that returns nothing: None
+  ReturnsNothing: [cbor, { use: cddl, rule: "null" }]
+  Bool: [cbor, { use: cddl, rule: bool }]
+  Int: [cbor, { use: cddl, rule: int }]
+  # python callers may send 2 for 2.0
+  Number: [cbor, { use: cddl, rule: float / int }]
+  Str: [cbor, { use: cddl, rule: tstr }]
+  OptionalStr: [cbor, { use: cddl, rule: tstr / null }]
+  StrList: [cbor, { use: cddl, rule: "[* tstr]" }]
+  # anything python's encode() can write; use only when the shape really is open
+  AnyCbor: [cbor, { use: cddl, rule: any }]

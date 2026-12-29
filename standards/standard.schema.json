@@ -2,12 +2,61 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Treaty standard",
     "type": "object",
-    "required": ["version", "schema"],
+    "required": [
+        "version",
+        "schema"
+    ],
     "additionalProperties": false,
     "properties": {
-        "version": { "$ref": "#/$defs/semver" },
-        "schema": { "type": "object" },
-        "documentation": { "$ref": "#/$defs/documentation" }
+        "version": {
+            "$ref": "#/$defs/semver"
+        },
+        "schema": {
+            "type": "object"
+        },
+        "documentation": {
+            "$ref": "#/$defs/documentation"
+        },
+        "requires": {
+            "type": "array",
+            "items": {
+                "type": "string",
+                "pattern": "^.+@\\d+(\\.\\d+){0,2}$"
+            }
+        },
+        "links": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "from",
+                    "to",
+                    "key"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "pattern": "^(/.*)?$"
+                    },
+                    "to": {
+                        "type": "string",
+                        "pattern": "^.+@\\d+(\\.\\d+){0,2}$"
+                    },
+                    "key": {
+                        "type": "string",
+                        "pattern": "^(/.*)?$"
+                    }
+                }
+            }
+        },
+        "unique": {
+            "type": "array",
+            "items": {
+                "type": "string",
+                "pattern": "^(/.*)?$"
+            }
+        }
     },
     "$defs": {
         "semver": {
@@ -16,17 +65,44 @@
         },
         "fileRef": {
             "type": "object",
-            "required": ["sha256"],
-            "oneOf": [{ "required": ["url"] }, { "required": ["path"] }],
+            "required": [
+                "sha256"
+            ],
+            "oneOf": [
+                {
+                    "required": [
+                        "url"
+                    ]
+                },
+                {
+                    "required": [
+                        "path"
+                    ]
+                }
+            ],
             "additionalProperties": false,
             "properties": {
-                "url": { "type": "string" },
-                "path": { "type": "string" },
-                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                "url": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                }
             }
         },
         "documentation": {
-            "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/fileRef" }]
+            "oneOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "$ref": "#/$defs/fileRef"
+                }
+            ]
         }
     }
 }

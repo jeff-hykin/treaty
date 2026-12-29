@@ -1,0 +1,29 @@
+version: 1.0.0
+documentation: |
+  The program is built by nix from a flake at the program file's directory.
+
+  - packages: flake output attribute per system (aarch64-darwin, x86_64-darwin, x86_64-linux, aarch64-linux).
+  - executables: name -> path inside the built package; other standards name executables by these names.
+  - caches: binary caches the build may pull from (substituter url + public key).
+  - prebuilt: attributes built on one system for another (cross builds pushed to the caches), system -> [attribute].
+schema:
+  $schema: "https://json-schema.org/draft/2020-12/schema"
+  type: object
+  required: [packages]
+  additionalProperties: false
+  properties:
+    packages:
+      type: object
+      propertyNames: { enum: [aarch64-darwin, x86_64-darwin, x86_64-linux, aarch64-linux] }
+      additionalProperties: { type: string }
+    executables: { type: object, additionalProperties: { type: string } }
+    caches:
+      type: array
+      items:
+        type: object
+        required: [url, key]
+        additionalProperties: false
+        properties: { url: { type: string, format: uri }, key: { type: string, pattern: "^[^:]+:[A-Za-z0-9+/=]+$" } }
+    prebuilt:
+      type: object
+      additionalProperties: { type: array, items: { type: string } }

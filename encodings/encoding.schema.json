@@ -61,6 +61,15 @@
                             "items": {
                                 "type": "string"
                             }
+                        },
+                        "locate": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     }
                 },
@@ -74,6 +83,15 @@
                         "from_details": {
                             "type": "string",
                             "pattern": "^(/.*)?$"
+                        },
+                        "locate": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     }
                 }

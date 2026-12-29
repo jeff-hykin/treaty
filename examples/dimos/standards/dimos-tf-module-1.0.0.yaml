@@ -1,0 +1,27 @@
+version: 1.0.0
+requires: [dimos-module@2]
+unique: [/module]
+links:
+  - { from: /module, to: dimos-module@2, key: /name }
+documentation: |
+  A dimos module that publishes transforms (tf) between coordinate frames.
+
+  - module: the dimos-module entry (by name) this applies to.
+  - frames_local: role -> frame name, put under the module's blueprint namespace (robot1/base_link).
+  - frames_global: role -> frame name shared by every module (world, map).
+  - edges: [parent role, child role] pairs the module publishes; the tf buffer refuses any other edge from it.
+  The module publishes tf_msgs.TFMessage on its tf output; the coordinator checks that every frame has one parent.
+schema:
+  $schema: "https://json-schema.org/draft/2020-12/schema"
+  type: object
+  required: [module, edges]
+  additionalProperties: false
+  properties:
+    module: { type: string }
+    frames_local: { $ref: "#/$defs/frames" }
+    frames_global: { $ref: "#/$defs/frames" }
+    edges:
+      type: array
+      items: { type: array, prefixItems: [{ type: string }, { type: string }], minItems: 2, maxItems: 2 }
+  $defs:
+    frames: { type: object, additionalProperties: { type: string } }

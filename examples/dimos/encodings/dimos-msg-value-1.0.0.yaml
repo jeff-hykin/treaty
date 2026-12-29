@@ -15,3 +15,5 @@ details_schema:
     class: { type: string, pattern: "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$" }
 parts:
   names: [lcm]
+  # step into the tag, then the array's second item
+  locate: { lcm: ["#", "1"] }

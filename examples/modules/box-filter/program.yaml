@@ -1,0 +1,87 @@
+# PointCloudBoxFilter (dimos packages/dimos-mapping/python/dimos/mapping/pointclouds/box_filter.py).
+# Leaves the points inside named boxes out of a point cloud, and optionally everything far from one frame.
+
+name: box-filter
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: PointCloudBoxFilter
+      runs: { python: "dimos.mapping.pointclouds.box_filter:PointCloudBoxFilter" }
+      inputs:
+        cloud: !encoding msgs.sensor_msgs.PointCloud2
+        tf: !encoding msgs.tf2_msgs.TFMessage
+      outputs:
+        filtered_cloud:
+          encoding: !encoding msgs.sensor_msgs.PointCloud2
+          description: the cloud without the boxes' points, one per input cloud
+      config: !encoding Config
+      rpcs:
+        set_box:
+          description: leave the points inside a box out; setting a name again replaces that box
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [name, pose, size, { frame_id: { default: null } }]
+            - at: [name]
+              encodings: dimos.Str
+            - at: [pose]
+              encodings: PoseValue
+            - at: [size]
+              encodings: BoxSizeValue
+            - at: [frame_id]
+              encodings: dimos.OptionalStr
+          returns: !encoding dimos.Bool
+        clear_box:
+          description: let a named box's points through again; false when there is no such box
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [name]
+            - at: [name]
+              encodings: dimos.Str
+          returns: !encoding dimos.Bool
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          # points farther than this (metres) from keep_within_frame's origin are left out
+          keep_within_m: { type: [number, "null"], default: null }
+          # the workspace's centre, e.g. the arm's base link; null for the cloud's frame
+          keep_within_frame: { type: [string, "null"], default: null }
+  # full edge lengths in metres: three positive, finite numbers
+  BoxSize:
+    - msgs.geometry_msgs.Vector3
+    - at: [x]
+      encodings: PositiveFiniteNumber
+    - at: [y]
+      encodings: PositiveFiniteNumber
+    - at: [z]
+      encodings: PositiveFiniteNumber
+  # exclusiveMinimum excludes 0 and -inf; maximum excludes +inf (NaN fails every number keyword)
+  PositiveFiniteNumber:
+    use: json-schema
+    schema: { type: number, exclusiveMinimum: 0, maximum: 1.7976931348623157e308 }
+  # a message argument: tag 4047 [python class, LCM bytes]
+  PoseValue:
+    - use: dimos.MsgValue
+      class: "dimos.msgs.geometry_msgs.Pose:Pose"
+    - at: [lcm]
+      encodings: msgs.geometry_msgs.Pose
+  BoxSizeValue:
+    - use: dimos.MsgValue
+      class: "dimos.msgs.geometry_msgs.Vector3:Vector3"
+    - at: [lcm]
+      encodings: BoxSize
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

@@ -1,5 +1,16 @@
 import { parse as parseYamlDocument } from "https://esm.sh/yaml@2.6.1"
-import { dirname, join, isAbsolute } from "jsr:@std/path@1"
+import { dirname, fromFileUrl, join, isAbsolute } from "jsr:@std/path@1"
+
+// fetched files by their sha256; a hash names exactly one file, so the cache never goes stale
+const cacheDir = join(dirname(dirname(fromFileUrl(import.meta.url))), ".cache")
+
+async function readCached(sha256) {
+    try {
+        return await Deno.readFile(join(cacheDir, sha256))
+    } catch {
+        return null
+    }
+}
 
 export const sha256Pattern = /^[0-9a-f]{64}$/
 
@@ -40,14 +51,21 @@ export async function readRef(ref, context) {
     } else if (ref.url != null) {
         where = ref.url
         baseDir = null
-        if (context.offline) {
+        if (context.offline && (await readCached(ref.sha256)) == null) {
             return { bytes: null, baseDir, where, unchecked: `not fetched (--offline): ${ref.url}` }
         }
-        const response = await fetch(ref.url)
-        if (!response.ok) {
-            throw new Error(`fetching ${ref.url} gave HTTP ${response.status}`)
+        bytes = await readCached(ref.sha256)
+        if (bytes == null) {
+            const response = await fetch(ref.url)
+            if (!response.ok) {
+                throw new Error(`fetching ${ref.url} gave HTTP ${response.status}`)
+            }
+            bytes = new Uint8Array(await response.arrayBuffer())
+            if ((await sha256Hex(bytes)) == ref.sha256) {
+                await Deno.mkdir(cacheDir, { recursive: true })
+                await Deno.writeFile(join(cacheDir, ref.sha256), bytes)
+            }
         }
-        bytes = new Uint8Array(await response.arrayBuffer())
     } else {
         throw new Error("a reference needs url or path")
     }

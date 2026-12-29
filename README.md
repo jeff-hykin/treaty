@@ -8,4 +8,7 @@ and the exact encoding of every piece of data it reads or writes.
 - `main/encodings/`: the built-in encodings (json, yaml, toml, xml, cbor, cddl, json-schema, lcm, protobuf, kaitai, idl, ...)
 - `standards/`: what a standard definition must contain
 - `encodings/`: what an encoding definition must contain
-- `examples/`: a dimos module written as a program file, with the standard and encodings it uses
+- `examples/dimos/`: dimos's standards (modules, tf, hardware, Desktop apps, HTTP, zenoh, nix) and encoding libraries (every message type)
+- `examples/modules/`, `examples/apps/`: dimos modules and DimOS Desktop apps as program files
+- `docs/problems.md`: what is solved, what is proposed
+- `scripts/dimos_messages.js`: regenerates the message libraries from a dimos commit

@@ -55,7 +55,12 @@ export function decodeWith(node, input, notes) {
 
 function applyAt(item, value, notes) {
     let part = value
-    for (const piece of item.address) {
+    for (const piece of item.located ?? item.address) {
+        // "#" steps into a tagged value (a CBOR tag) to what it tags
+        if (piece == "#" && part != null && typeof part == "object" && "tag" in part && "value" in part) {
+            part = part.value
+            continue
+        }
         const found = part instanceof Map ? part.has(piece) : part != null && typeof part == "object" && !(part instanceof Uint8Array) && piece in part
         if (!found) {
             notes.push(`${item.path}: "${piece}" is not a key of the value here (${describe(part)}), not checked`)

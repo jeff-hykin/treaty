@@ -1,0 +1,28 @@
+version: 1.0.0
+documentation: |
+  The program serves an HTTP API, described by an OpenAPI 3.1 document (the details are that document).
+  Paths are relative to where the program is mounted (an app's /apps/<name>/). Agents and other programs read
+  info.description, info.x-when (when to use the program, read after "If") and each operation's description and
+  x-when. x-dimos-role marks an operation Desktop calls itself: context (added to the agent's context while the app
+  is focused) or view (what the person sees). Request and response bodies use OpenAPI's own JSON Schema; a body that
+  is not JSON says its format with x-encoding (an !encoding).
+schema:
+  $schema: "https://json-schema.org/draft/2020-12/schema"
+  type: object
+  required: [openapi, info, paths]
+  properties:
+    openapi: { type: string, pattern: "^3\\.1\\.\\d+$" }
+    info:
+      type: object
+      required: [title, version]
+      properties:
+        title: { type: string }
+        version: { type: string }
+        description: { type: string }
+        x-when: { type: string }
+    paths:
+      type: object
+      propertyNames: { pattern: "^/" }
+      additionalProperties:
+        type: object
+        propertyNames: { enum: [get, put, post, delete, options, head, patch, trace, parameters, summary, description] }

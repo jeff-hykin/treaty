@@ -1,0 +1,58 @@
+version: 1.0.0
+links:
+  - { from: /serves/server, to: nix-package@1, key: /executables/@keys }
+documentation: |
+  A DimOS Desktop app: pages Desktop serves at /apps/<name>/, and optionally a server Desktop starts. Replaces
+  dimos.yaml's title, theme, dev, connects, frontend and uses."@desktop-gateway".env (spec v1.9); its calls are
+  http-client entries, its own API an http-api entry, its zenoh grants a zenoh-acl entry, its build a nix-package entry.
+
+  - title: the name people see.
+  - icon: the icon's path in the repo (an SVG reading --dimos-desktop--icon--* colors).
+  - theme: 2 = the pages read only --dimos-desktop--… theme variables.
+  - serves: static (frontend/ served as is) or server (the nix-package executable named here reads DIMOS_APP
+    and serves HTTP on its socket).
+  - dev: how to serve it live while editing: command (listens on 127.0.0.1:$PORT, serves under $DIMOS_DEV_BASE),
+    watch (paths whose edits start it).
+  - connects: outside origins the pages fetch or open websockets to.
+  - css: theme variables the pages read beyond the standard set, each with what it's for.
+  - env: what the app needs of DIMOS_APP, by field: a reason, or {required, schema, description}.
+  - private: paths of the app's own API only its own pages call (a trailing * = a subtree).
+schema:
+  $schema: "https://json-schema.org/draft/2020-12/schema"
+  type: object
+  required: [title, serves]
+  additionalProperties: false
+  properties:
+    title: { type: string }
+    icon: { type: string }
+    theme: { enum: [1, 2] }
+    serves:
+      oneOf:
+        - { const: static }
+        - type: object
+          required: [server]
+          additionalProperties: false
+          properties: { server: { type: string, description: a nix-package executable name } }
+    dev:
+      type: object
+      required: [command]
+      additionalProperties: false
+      properties:
+        command: { type: string }
+        watch: { type: array, items: { type: string } }
+    connects: { type: array, items: { type: string } }
+    css: { type: object, additionalProperties: { type: string } }
+    env:
+      type: object
+      propertyNames: { pattern: "^DIMOS_APP(\\.[A-Za-z0-9_]+)+$" }
+      additionalProperties:
+        oneOf:
+          - { type: "null" }
+          - { type: string }
+          - type: object
+            additionalProperties: false
+            properties:
+              required: { type: boolean }
+              description: { type: string }
+              schema: { type: object }
+    private: { type: array, items: { type: string } }

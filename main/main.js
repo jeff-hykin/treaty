@@ -3,6 +3,7 @@ import { Command } from "jsr:@cliffy/command@1.0.0-rc.7"
 import { checkProgram } from "./check.js"
 import { decodeWith } from "./data.js"
 import { sha256Hex } from "./refs.js"
+import { rehash } from "./rehash.js"
 
 function report({ errors, notes }) {
     for (const note of notes) {
@@ -36,7 +37,7 @@ await new Command()
             console.log("the program file has errors; fix those first")
             Deno.exit(1)
         }
-        const compiled = result.table.get(encodingName)
+        const compiled = result.table.get(encodingName) ?? (encodingName.includes(".") ? await result.compileName(encodingName) : null)
         if (!compiled) {
             console.log(`error: no encoding named ${encodingName} in ${program}`)
             Deno.exit(1)
@@ -54,6 +55,13 @@ await new Command()
             console.log(`error: ${error.message}`)
             Deno.exit(1)
         }
+    })
+    .command("rehash", "Update the sha256 beside every path: reference in these YAML files or folders (until nothing changes).")
+    .arguments("<paths...:string>")
+    .action(async (_options, ...paths) => {
+        const changed = await rehash(paths)
+        changed.forEach((file) => console.log(`updated ${file}`))
+        console.log(`${changed.length} file(s) updated`)
     })
     .command("hash", "Print a file's sha256, as references want it.")
     .arguments("<file:string>")

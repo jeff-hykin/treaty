@@ -1,0 +1,33 @@
+version: 1.0.0
+documentation: |
+  What the program's pages may do on dimos's zenoh bus through Desktop's zenoh-gateway, as zenoh's ACL config.
+  Without this entry a page gets nothing.
+
+  - gateway: the zenoh-gateway versions it works with, as a range.
+  - default_permission: allow or deny for anything no rule covers.
+  - read / write: rules {id, messages, key_exprs, permission, encoding}. messages are zenoh's
+    (put, delete, declare_subscriber, query, reply, declare_queryable, liveliness_token, ...). key_exprs are dimos's
+    own keys, no prefix. encoding (optional) is what the samples on those keys are, as an !encoding.
+schema:
+  $schema: "https://json-schema.org/draft/2020-12/schema"
+  type: object
+  required: [default_permission]
+  additionalProperties: false
+  properties:
+    gateway: { type: string }
+    default_permission: { enum: [allow, deny] }
+    read: { $ref: "#/$defs/rules" }
+    write: { $ref: "#/$defs/rules" }
+  $defs:
+    rules:
+      type: array
+      items:
+        type: object
+        required: [id, messages, key_exprs, permission]
+        additionalProperties: false
+        properties:
+          id: { type: string }
+          messages: { type: array, items: { type: string } }
+          key_exprs: { type: array, items: { type: string } }
+          permission: { enum: [allow, deny] }
+          encoding: { type: object, required: ["!encoding"] }
