@@ -70,10 +70,10 @@ packages:
 rate_hz: !cel doc.encodings.Config[1].schema.properties.frequency.default
 ```
 
-A `!cel` value may read other `!cel` values, so values are computed in dependency order, and the references must form
-a DAG: a value that reads itself, directly or through others, is an error naming the loop (`x -> y -> x`). Reading a
-map or list reads everything in it (`self` beside the value reads the value itself), and a path is followed only as far
-as its keys are literals (`doc.follows[name].x` reads all of `doc.follows`). YAML integers are CEL `int`s, other
+Every `!cel` value is computed, and reading a `!cel` value that isn't computed yet computes it first. A value that
+reads itself while being computed, directly or through others, is an error naming the loop (`x -> y -> x`). Only
+reads that happen count, so `doc.follows[name].x` reads just the entry `name` holds. An error is reported where it
+starts, and each value that read it says so (`b: it reads c, which has an error`). YAML integers are CEL `int`s, other
 numbers `double`s. Everything else (standard schemas, links, encodings) sees the computed values. `!cel` is computed
 in program files only.
 

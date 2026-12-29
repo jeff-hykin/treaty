@@ -1,4 +1,4 @@
-// !cel values: computed from other values of the program file, in dependency order (a cycle is an error).
+// !cel values: computed from other values of the program file; a value is computed when first read, and a loop is an error.
 import { Environment } from "npm:@marcbachmann/cel-js@8.0.1"
 
 /** a !cel value before it is computed */
@@ -12,65 +12,16 @@ const environment = new Environment({ homogeneousAggregateLiterals: false })
     .registerVariable("doc", "dyn")
     .registerVariable("self", "dyn")
 
-const chainOps = new Set([".", ".?", "[]", "[?]"])
-
-/** the paths an expression reads: {root: "doc"|"self", keys: [...]}, each cut at its first key that isn't a literal */
-function readPaths(node, out = []) {
-    if (Array.isArray(node)) {
-        node.forEach((item) => readPaths(item, out))
-        return out
+/** a value as CEL sees it: integers are CEL ints, and reading a !cel value computes it first */
+function celView(value, compute) {
+    if (value instanceof CelExpression) {
+        return celView(compute(value), compute)
     }
-    if (node == null || typeof node != "object") {
-        return out
-    }
-    if (node.op == "id") {
-        if (node.args == "doc" || node.args == "self") {
-            out.push({ root: node.args, keys: [] })
-        }
-        return out
-    }
-    if (!chainOps.has(node.op)) {
-        readPaths(node.args, out)
-        return out
-    }
-    const links = []
-    let base = node
-    while (base?.op && chainOps.has(base.op)) {
-        links.unshift(base)
-        base = base.args[0]
-    }
-    if (base?.op != "id" || (base.args != "doc" && base.args != "self")) {
-        readPaths(base, out)
-        links.forEach((link) => link.op.startsWith("[") && readPaths(link.args[1], out))
-        return out
-    }
-    const keys = []
-    let dynamic = false
-    for (const link of links) {
-        const key = link.op.startsWith(".") ? link.args[1] : link.args[1]?.op == "value" ? link.args[1].args : null
-        if (link.op.startsWith("[")) {
-            readPaths(link.args[1], out)
-        }
-        if (key == null || dynamic) {
-            dynamic = true
-            continue
-        }
-        keys.push(String(key))
-    }
-    out.push({ root: base.args, keys })
-    return out
-}
-
-/** YAML values as CEL sees them: integers are CEL ints */
-function toCel(value) {
     if (typeof value == "number" && Number.isInteger(value)) {
         return BigInt(value)
     }
-    if (Array.isArray(value)) {
-        return value.map(toCel)
-    }
-    if (value && typeof value == "object" && !(value instanceof CelExpression)) {
-        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, toCel(item)]))
+    if (value && typeof value == "object") {
+        return new Proxy(value, { get: (target, key) => (typeof key == "string" ? celView(target[key], compute) : target[key]) })
     }
     return value
 }
@@ -95,11 +46,28 @@ function fromCel(value, where) {
     return value
 }
 
-const startsWith = (path, prefix) => prefix.length <= path.length && prefix.every((key, index) => path[index] == key)
+/** where a value sits, so computing it can write the result back */
+function findExpressions(doc) {
+    const found = new Map()
+    const visit = (value, path, parent) => {
+        if (value instanceof CelExpression) {
+            found.set(value, { path, parent, key: path.at(-1), where: path.join(".") || "(root)" })
+            return
+        }
+        if (value && typeof value == "object") {
+            for (const [key, item] of Object.entries(value)) {
+                visit(item, [...path, key], value)
+            }
+        }
+    }
+    visit(doc, [], null)
+    return found
+}
 
 /**
  * Computes every !cel value of a program file in place. `doc` is the file with follows as a map by its keys
- * (`doc.follows["dimos-module@2.0.0"]`); `self` is the object or list the value sits in.
+ * (`doc.follows["dimos-module@2.0.0"]`); `self` is the object or list the value sits in. A value that reads itself
+ * while being computed (directly or through others) is an error naming the loop.
  * @returns {string[]} errors
  */
 export function resolveCel(program) {
@@ -115,81 +83,77 @@ export function resolveCel(program) {
         }
     }
     const doc = { ...program, follows }
+    const expressions = findExpressions(doc)
 
-    const expressions = []
-    const visit = (value, path, parent) => {
-        if (value instanceof CelExpression) {
-            expressions.push({ source: value.source, path, parentPath: path.slice(0, -1), where: path.join(".") || "(root)" })
-            return
-        }
-        if (value && typeof value == "object") {
-            for (const [key, item] of Object.entries(value)) {
-                visit(item, [...path, key], value)
-            }
+    const computing = []
+    const failed = new Set()
+    const reported = new Set()
+    const report = (record, message) => {
+        reported.add(record)
+        errors.push(`${record.where}: ${message}`)
+    }
+    // a loop found while computing; reported once, at the value it starts and ends at
+    class Loop extends Error {
+        constructor(start, message) {
+            super(message)
+            this.start = start
         }
     }
-    visit(doc, [], null)
-    if (expressions.length == 0) {
-        return errors
+    // a read of a value that already has an error
+    class FailedRead extends Error {
+        constructor(record) {
+            super(`it reads ${record.where}, which has an error`)
+            this.record = record
+        }
     }
-
-    for (const expression of expressions) {
+    const ours = (error) => [error, error?.cause].find((each) => each instanceof Loop || each instanceof FailedRead)
+    const compute = (expression) => {
+        const record = expressions.get(expression)
+        if (computing.includes(record)) {
+            const loop = [...computing.slice(computing.indexOf(record)), record].map((each) => each.where)
+            throw new Loop(record, `!cel values can't depend on themselves: ${loop.join(" -> ")}`)
+        }
+        if (failed.has(record)) {
+            throw new FailedRead(record)
+        }
+        computing.push(record)
         try {
-            expression.parsed = environment.parse(expression.source)
-            expression.reads = readPaths(expression.parsed.ast).map(({ root, keys }) => (root == "doc" ? keys : [...expression.parentPath, ...keys]))
-        } catch (error) {
-            errors.push(`${expression.where}: ${error.message.split("\n")[0]}`)
-            expression.reads = []
-        }
-    }
-    for (const expression of expressions) {
-        expression.dependsOn = expressions.filter((other) => expression.reads.some((read) => startsWith(other.path, read) || startsWith(read, other.path)))
-    }
-
-    const order = []
-    const state = new Map()
-    const reportedCycles = new Set()
-    const place = (expression, stack) => {
-        if (state.get(expression) == "done") {
-            return
-        }
-        if (state.get(expression) == "visiting") {
-            const cycle = [...stack.slice(stack.indexOf(expression)), expression].map((each) => each.where)
-            const name = [...cycle.slice(0, -1)].sort().join("|")
-            if (!reportedCycles.has(name)) {
-                reportedCycles.add(name)
-                errors.push(`${expression.where}: !cel values can't depend on themselves: ${cycle.join(" -> ")}`)
+            const result = fromCel(environment.parse(expression.source)({ doc: celView(doc, compute), self: celView(record.parent, compute) }), record.where)
+            record.parent[record.key] = result
+            if (record.path.length == 2 && record.path[0] == "follows") {
+                followsEntries[record.key][record.key] = result
             }
-            return
-        }
-        state.set(expression, "visiting")
-        for (const dependency of expression.dependsOn) {
-            place(dependency, [...stack, expression])
-        }
-        state.set(expression, "done")
-        order.push(expression)
-    }
-    expressions.forEach((expression) => place(expression, []))
-    if (errors.length) {
-        return errors
-    }
-
-    const celDoc = toCel(doc)
-    const at = (root, path) => path.reduce((value, key) => value?.[key], root)
-    for (const expression of order) {
-        let result
-        try {
-            result = expression.parsed({ doc: celDoc, self: at(celDoc, expression.parentPath) })
-            result = fromCel(result, expression.where)
+            return result
         } catch (error) {
-            errors.push(`${expression.where}: ${error.message.split("\n")[0]}`)
-            continue
+            failed.add(record)
+            const known = ours(error)
+            if (known instanceof Loop && known.start == record) {
+                report(record, known.message)
+                throw new FailedRead(record)
+            }
+            if (known instanceof Loop) {
+                reported.add(record) // named in the loop's message
+                throw known
+            }
+            if (known) {
+                report(record, known.message)
+                throw new FailedRead(record)
+            }
+            report(record, error.message.split("\n")[0])
+            throw new FailedRead(record)
+        } finally {
+            computing.pop()
         }
-        const key = expression.path.at(-1)
-        at(celDoc, expression.parentPath)[key] = toCel(result)
-        at(doc, expression.parentPath)[key] = result
-        if (expression.path.length == 2 && expression.path[0] == "follows") {
-            followsEntries[key][key] = result
+    }
+    for (const [expression, record] of expressions) {
+        try {
+            if (record.parent[record.key] === expression && !failed.has(record)) {
+                compute(expression)
+            }
+        } catch (error) {
+            if (!reported.has(record)) {
+                report(record, ours(error)?.message ?? error.message)
+            }
         }
     }
     for (const key of Object.keys(program ?? {})) {

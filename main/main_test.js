@@ -311,9 +311,20 @@ follows:
 })
 
 Deno.test("!cel: a cycle is refused, naming its values", () => {
-    const { errors } = resolveYaml(`x: !cel doc.y\ny: !cel doc.x + 1\nz: !cel self\n`)
-    assertMatch(errors.join("\n"), /x -> y -> x/)
-    assertMatch(errors.join("\n"), /z -> z/)
+    assertEquals(resolveYaml(`x: !cel doc.y\ny: !cel doc.x + 1\n`).errors, ["x: !cel values can't depend on themselves: x -> y -> x"])
+    assertMatch(resolveYaml(`z: !cel self\n`).errors.join("\n"), /z -> z/)
+})
+
+Deno.test("!cel: only reads that happen count, so a computed key reads just that key", () => {
+    const { value, errors } = resolveYaml(`follows:
+  - a@1.0.0:
+      x: 1
+      y: !cel '["b@1.0.0"].map(name, doc.follows[name].p)[0] + 1'
+  - b@1.0.0:
+      p: !cel '["a@1.0.0"].map(name, doc.follows[name].x)[0] + 10'
+`)
+    assertEquals(errors, [])
+    assertEquals(value.follows[0]["a@1.0.0"].y, 12)
 })
 
 Deno.test("!cel: the standard's schema checks the computed value", async () => {

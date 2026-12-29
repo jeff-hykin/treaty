@@ -80,8 +80,8 @@ dimos-tf-module frames take `{config, default}` and edges `{edge, when}`.
 (comments travel with them), and writes no zenoh-acl entry for a file without a zenoh section from spec v1.2 on
 (and allow-all before it, as Desktop does).
 **A value repeated in several places, or derived from another standard's value.** Solution: `!cel <expression>`
-computes it from `doc` (the whole file) or `self` (the map it sits in); references must form a DAG, so a loop is an
-error.
+computes it from `doc` (the whole file) or `self` (the map it sits in); a value is computed when first read, and a loop found
+while computing is an error.
 
 ## Proposed
 
