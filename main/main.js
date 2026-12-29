@@ -4,6 +4,7 @@ import { checkProgram } from "./check.js"
 import { decodeWith } from "./data.js"
 import { sha256Hex } from "./refs.js"
 import { rehash } from "./rehash.js"
+import { resolveYaml } from "./resolve.js"
 
 function report({ errors, notes }) {
     for (const note of notes) {
@@ -55,6 +56,16 @@ await new Command()
             console.log(`error: ${error.message}`)
             Deno.exit(1)
         }
+    })
+    .command("resolve", "Print a program file as JSON, with every !cel value computed.")
+    .arguments("<program:string>")
+    .action(async (_options, program) => {
+        const { value, errors } = resolveYaml(await Deno.readTextFile(program))
+        if (errors.length) {
+            errors.forEach((error) => console.log(`error: ${error}`))
+            Deno.exit(1)
+        }
+        console.log(JSON.stringify(value, null, 4))
     })
     .command("rehash", "Update the sha256 beside every path: reference in these YAML files or folders (until nothing changes).")
     .arguments("<paths...:string>")

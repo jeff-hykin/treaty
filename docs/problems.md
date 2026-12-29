@@ -79,6 +79,9 @@ dimos-tf-module frames take `{config, default}` and edges `{edge, when}`.
 **The converter dropped every comment, and denied zenoh to apps that never asked.** Solution: it moves YAML nodes
 (comments travel with them), and writes no zenoh-acl entry for a file without a zenoh section from spec v1.2 on
 (and allow-all before it, as Desktop does).
+**A value repeated in several places, or derived from another standard's value.** Solution: `!cel <expression>`
+computes it from `doc` (the whole file) or `self` (the map it sits in); references must form a DAG, so a loop is an
+error.
 
 ## Proposed
 

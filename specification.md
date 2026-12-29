@@ -49,10 +49,33 @@ standard's details hold all of them, keyed by name. Each key needs an entry in `
 
 ### The !encoding tag
 
-The only YAML tag. It marks a value inside the details as an encoding expression. A standard's schema sees each
+One of the two YAML tags (the other is `!cel`). It marks a value inside the details as an encoding expression. A standard's schema sees each
 tagged value as `{"!encoding": <expression>}`, so it says where an encoding goes with
 `{"type": "object", "required": ["!encoding"]}`. Encoding expressions nested inside other encodings' details (a
 module-ref's protocols) are tagged the same way.
+
+### The !cel tag
+
+`!cel <expression>` is a value computed from other values of the program file, with
+[CEL](https://github.com/google/cel-spec). Two variables:
+
+- `doc`: the whole program file, with `follows` as a map by its keys:
+  `doc.follows["nix-package@1.0.0"].packages["x86_64-linux"]`, `doc.encodings.Config[1].schema`
+- `self`: the map or list the value sits in (`!cel self.base + 1` beside `base: 7000`)
+
+```yaml
+packages:
+  x86_64-linux: dimos-livox
+  aarch64-darwin: !cel self["x86_64-linux"]
+rate_hz: !cel doc.encodings.Config[1].schema.properties.frequency.default
+```
+
+A `!cel` value may read other `!cel` values, so values are computed in dependency order, and the references must form
+a DAG: a value that reads itself, directly or through others, is an error naming the loop (`x -> y -> x`). Reading a
+map or list reads everything in it (`self` beside the value reads the value itself), and a path is followed only as far
+as its keys are literals (`doc.follows[name].x` reads all of `doc.follows`). YAML integers are CEL `int`s, other
+numbers `double`s. Everything else (standard schemas, links, encodings) sees the computed values. `!cel` is computed
+in program files only.
 
 ## References and hashes
 
@@ -207,4 +230,6 @@ XML and TOML schema languages (XSD, RelaxNG) are not built in; use the label, or
     strings whose first string names a part, no table entry refers back to itself
 - `data <program> <Name> <file>` (`--print`): checks a file against an encoding (a table entry or `alias.Name`),
   layer by layer, and says which layers it could not check
+- `resolve <program>`: prints the program file as plain JSON, every `!cel` value computed (`!encoding` values stay
+  `{"!encoding": ...}`); `resolveYaml(text)` in `main/resolve.js` does the same from JS
 - `rehash <files or folders>`, `hash <file>`

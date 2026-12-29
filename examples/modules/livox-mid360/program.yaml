@@ -16,7 +16,8 @@ follows:
             lidar:
               encoding: !encoding Mid360Cloud
               description: one cloud per scan, stamped at its first point, in frame_id; the layout is config.point_format's
-              rate_hz: 10
+              # one cloud per scan, at the config's default frequency
+              rate_hz: !cel doc.encodings.Config[1].schema.properties.frequency.default
             imu:
               encoding: !encoding Mid360Imu
               description: the Mid-360's built-in IMU, in imu_frame_id; none when enable_imu is false
@@ -31,9 +32,9 @@ follows:
       file: native/rust
       packages:
         x86_64-linux: dimos-livox
-        aarch64-linux: dimos-livox
-        x86_64-darwin: dimos-livox
-        aarch64-darwin: dimos-livox
+        aarch64-linux: !cel self["x86_64-linux"]
+        x86_64-darwin: !cel self["x86_64-linux"]
+        aarch64-darwin: !cel self["x86_64-linux"]
       executables:
         mid360_native: bin/mid360_native
 

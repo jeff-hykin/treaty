@@ -1,4 +1,5 @@
 import { parse as parseYamlDocument } from "https://esm.sh/yaml@2.6.1"
+import { CelExpression } from "./cel.js"
 import { dirname, fromFileUrl, join, isAbsolute } from "jsr:@std/path@1"
 
 // fetched files by their sha256; a hash names exactly one file, so the cache never goes stale
@@ -28,8 +29,11 @@ const encodingTags = ["scalar", "seq", "map"].map((collection) => ({
     resolve: (value) => ({ [encodingKey]: typeof value?.toJSON == "function" ? value.toJSON() : value }),
 }))
 
+// a !cel value, computed by main/cel.js
+const celTag = { tag: "!cel", resolve: (value) => new CelExpression(String(value)) }
+
 export function parseYaml(text) {
-    return parseYamlDocument(text, { customTags: encodingTags })
+    return parseYamlDocument(text, { customTags: [...encodingTags, celTag] })
 }
 
 /**

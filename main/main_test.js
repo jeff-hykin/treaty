@@ -4,6 +4,7 @@ import { decode as decodeCbor, encode as encodeCbor } from "https://esm.sh/cbor-
 import { gzipSync, zipSync } from "https://esm.sh/fflate@0.8.2"
 import { compress as compressLz4 } from "https://esm.sh/lz4js@0.2.0"
 import { checkProgram } from "./check.js"
+import { resolveYaml } from "./resolve.js"
 import { decodeWith } from "./data.js"
 import { builtins } from "./encodings/index.js"
 import { sha256Hex } from "./refs.js"
@@ -291,4 +292,33 @@ imports:
     } finally {
         await Deno.remove(program)
     }
+})
+
+Deno.test("!cel: values reference other standards' values, in dependency order", () => {
+    const { value, errors } = resolveYaml(`name: t
+version: 0.1.0
+follows:
+  - a@1.0.0:
+      url: !cel '"http://localhost:" + string(doc.follows["b@1.0.0"].port)'
+  - b@1.0.0:
+      base: 7000
+      port: !cel self.base + 1
+      ports: !cel "[self.port, self.port * 2]"
+`)
+    assertEquals(errors, [])
+    assertEquals(value.follows[0]["a@1.0.0"].url, "http://localhost:7001")
+    assertEquals(value.follows[1]["b@1.0.0"].ports, [7001, 14002])
+})
+
+Deno.test("!cel: a cycle is refused, naming its values", () => {
+    const { errors } = resolveYaml(`x: !cel doc.y\ny: !cel doc.x + 1\nz: !cel self\n`)
+    assertMatch(errors.join("\n"), /x -> y -> x/)
+    assertMatch(errors.join("\n"), /z -> z/)
+})
+
+Deno.test("!cel: the standard's schema checks the computed value", async () => {
+    const { errors } = await checkEdited((text) => replaceOnce(text, "runs: {", "description: !cel string(1 + 1)\n          runs: {"))
+    assertEquals(errors, [])
+    const bad = await checkEdited((text) => replaceOnce(text, "runs: {", "description: !cel 1 + 1\n          runs: {"))
+    assertMatch(bad.errors.join("\n"), /description/)
 })

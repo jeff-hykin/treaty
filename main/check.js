@@ -1,5 +1,6 @@
 // Checks a program file and compiles its encodings into nodes that main/data.js can run data through.
 import { dirname, resolve } from "jsr:@std/path@1"
+import { resolveCel } from "./cel.js"
 import { builtins } from "./encodings/index.js"
 import { encodingKey, isRef, parseYaml, readRef, sha256Hex } from "./refs.js"
 import { checkAgainstSchema, semverPattern } from "./schemas.js"
@@ -77,6 +78,7 @@ export async function checkProgram(programPath, { offline = false } = {}) {
     } catch (error) {
         return { errors: [`can't parse ${programPath}: ${error.message}`], notes, table: new Map() }
     }
+    errors.push(...resolveCel(program))
     for (const problem of checkAgainstSchema(programSchema, program)) {
         errors.push(`program file: ${problem}`)
     }
