@@ -162,3 +162,25 @@ Deno.test("cddl checks values", async () => {
     }
     assert(threw)
 })
+
+Deno.test("idl reads CDR and XCDR2, each refusing the other", async () => {
+    const idl = "module m { struct P { float x; string name; }; };"
+    const cdr = await loadFromText("idl-cdr", idl, { type: "m::P" })
+    const xcdr2 = await loadFromText("idl-xcdr2", idl, { type: "m::P" })
+    // header [0, kind, 0, 0], then float 1.5 LE, then string length 2 (incl NUL) "a\0"
+    const body = [0, 0, 0xc0, 0x3f, 2, 0, 0, 0, 0x61, 0]
+    const cdrBytes = new Uint8Array([0, 0x01, 0, 0, ...body])
+    const xcdr2Bytes = new Uint8Array([0, 0x11, 0, 0, ...body])
+    assertEquals(decodeBuiltin("idl-cdr", cdrBytes, cdr), { x: 1.5, name: "a" })
+    assertEquals(decodeBuiltin("idl-xcdr2", xcdr2Bytes, xcdr2), { x: 1.5, name: "a" })
+    assertEquals(builtins.get("idl-cdr").parts(cdr), ["x", "name"])
+    for (const [name, definition, bytes] of [["idl-cdr", cdr, xcdr2Bytes], ["idl-xcdr2", xcdr2, cdrBytes], ["idl-cdr", cdr, new Uint8Array([0, 1, 0, 0, 1])]]) {
+        let threw = false
+        try {
+            decodeBuiltin(name, bytes, definition)
+        } catch {
+            threw = true
+        }
+        assert(threw, `${name} accepted bad data`)
+    }
+})

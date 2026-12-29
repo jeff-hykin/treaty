@@ -119,7 +119,8 @@ Parts are what `at:` can target:
 - `lcm`: the struct's field names
 - `protobuf`: the message's field names
 - `kaitai`: the top-level `seq` ids
-- `cddl`, `idl-*`: none yet
+- `idl-*`: the type's member names
+- `cddl`: none yet
 - a template: its `parts`
 - a table entry: the parts of the expression it names
 
@@ -151,7 +152,9 @@ Schema languages (atomic; details give the definition):
 `cddl` and `json-schema` check a value an earlier layer read (put `cbor`, `json`, ... before them).
 `lcm`, `protobuf` and `kaitai` read bytes. `lcm` checks the 8-byte fingerprint, then every field.
 
-Not checked yet: `idl-*` data (no JS IDL/CDR reader; the file's hash and the type's presence are checked).
+`idl-cdr` and `idl-xcdr2` read bytes that start with the 4-byte CDR encapsulation header; each refuses the other's kinds
+(`idl-cdr`: CDR and PL_CDR; `idl-xcdr2`: the CDR2 kinds).
+
 XML and TOML schema languages (XSD, RelaxNG) are not built in; use the label, or an unenforced encoding.
 
 ## What `main/main.js` checks
