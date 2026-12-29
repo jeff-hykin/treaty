@@ -1,0 +1,22 @@
+kind: template
+version: 1.0.0
+reads: cbor
+documentation: |
+  A Python dataclass inside CBOR, as dimos's encode() writes one: tag 4048 of [<class "module:qualname">,
+  {field name: value}]. Each field in `fields` is a part, so later entries say what each field holds.
+  A pydantic model is the same with tag 4049 and two more items (fields set, extra): use `pydantic: true`.
+format: cddl
+definition: |
+  dimos-object = #6.4048([class: tstr, fields: { * tstr => any }])
+               / #6.4049([class: tstr, fields: { * tstr => any }, set: [* tstr], extra: { * tstr => any }])
+details_schema:
+  type: object
+  required: [class, fields]
+  additionalProperties: false
+  properties:
+    class: { type: string, pattern: "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$" }
+    fields: { type: array, items: { type: string } }
+    pydantic: { type: boolean }
+parts:
+  from_details: /fields
+  locate: { "*": ["#", "1", "*"] }

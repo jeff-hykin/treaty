@@ -1,0 +1,24 @@
+# Common media formats, for any program: import this file (as media, say) and name them media.<Name>.
+# Png, Jpeg and Mcap are checked by Kaitai Struct's own format descriptions (kaitai_struct_formats at 41667e5bf0ba10a454e20f2f059aa1750f4c9a7f).
+version: 1.0.0
+encodings:
+  Png:
+    use: kaitai
+    url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/image/png.ksy
+    sha256: fcebc2b8b5d4a29d7c5e9eb2c2341da6c8c321677df802441a63b05a7085822e
+    includes:
+      - { url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/image/exif.ksy, sha256: b390f61bea731072bf1bd5232f6b1b3ac83f3f698486cdb583d6925cd03c6770 }
+      - { url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/image/icc_4.ksy, sha256: f237ddca193fe8d5752eb31f68eac9038bc09d8e600eb1ffd0ea7584f02d4348 }
+  Jpeg:
+    use: kaitai
+    url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/image/jpeg.ksy
+    sha256: ff2fb430afa1b717d712b64d97179491145c017050fd8ed88a37bb6785b5cf2a
+    includes:
+      - { url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/image/exif.ksy, sha256: b390f61bea731072bf1bd5232f6b1b3ac83f3f698486cdb583d6925cd03c6770 }
+  Mcap:
+    use: kaitai
+    url: https://raw.githubusercontent.com/kaitai-io/kaitai_struct_formats/41667e5bf0ba10a454e20f2f059aa1750f4c9a7f/log/mcap.ksy
+    sha256: fc2784994d61205a8ffee196b6d802c17dfec2f470093035fdcd9b7740cbe3c6
+  MjpegStream: { use: { path: mjpeg-stream-1.0.0.yaml, sha256: 5525a218841c0ad0d11e19982b3a04eb5e0414a70f6b95fa53d5a618e6f39be9 } }
+  RerunRrd: { use: { path: rerun-rrd-1.0.0.yaml, sha256: b15819be58358c6389a0f450686de719637f06a5aef685f203d89e61cdd18efb } }
+  H264: { use: { path: h264-annex-b-1.0.0.yaml, sha256: 78a9fd645e52b61986a1fbdfc762dca1221e0fd79843823e436e3feebf8e7584 } }

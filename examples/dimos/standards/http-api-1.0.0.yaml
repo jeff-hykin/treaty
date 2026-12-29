@@ -5,7 +5,9 @@ documentation: |
   info.description, info.x-when (when to use the program, read after "If") and each operation's description and
   x-when. x-dimos-role marks an operation Desktop calls itself: context (added to the agent's context while the app
   is focused) or view (what the person sees). Request and response bodies use OpenAPI's own JSON Schema; a body that
-  is not JSON says its format with x-encoding (an !encoding).
+  is not JSON says its format with x-encoding (an !encoding) on its content entry. A path that upgrades to a
+  WebSocket or answers server-sent events says so on its operation with x-stream: {kind: websocket | sse,
+  receives: !encoding (each message or event the client gets), sends: !encoding (each one it may send)}.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object

@@ -1,13 +1,17 @@
 # dimos's own encodings: import this file (as dimos, say) and name them dimos.<Name>.
 version: 1.0.0
 documentation: |
-  RpcCall, MsgValue and ModuleRef are templates (give their details beside use:). The rest are small CDDL types for
+  RpcCall, MsgValue, Enum, Dataclass, NdArray and ModuleRef are templates (give their details beside use:): the
+  shapes dimos's CBOR encoder writes for an RPC call, a message, an enum, a dataclass or pydantic model, a numpy array,
+  and a config value naming another module. The rest are small CDDL types for
   RPC arguments and returns, which arrive as CBOR values.
 encodings:
-  RpcCall: { use: { path: dimos-rpc-call-1.0.0.yaml, sha256: 53805a22df7e48b570e606c994e18f76154d6cd7fa556db5b1f174ad79cd1df9 } }
+  RpcCall: { use: { path: dimos-rpc-call-1.0.0.yaml, sha256: c777b48bbfefa4ee64dab05079e1da2b744c3b7bf9ee0ad3f8f803d66b63ee12 } }
   MsgValue: { use: { path: dimos-msg-value-1.0.0.yaml, sha256: 93789dc504e9fb925ebc1ba177a38e7dfc356769e2f70ba9073da652ab989658 } }
+  Enum: { use: { path: dimos-enum-1.0.0.yaml, sha256: 46436167abf89e5a7d31d06d8729d6dd4ec6d91383ce3b4ab1cae76185135eff } }
+  Dataclass: { use: { path: dimos-dataclass-1.0.0.yaml, sha256: 9ff4ff0eab9d121f5d8eb8c92dc80cfc8bb4f88052a22dc5a09d45abb3d3c193 } }
+  NdArray: { use: { path: dimos-ndarray-1.0.0.yaml, sha256: 2f6434d8e7c366bb09f4a347983f7e14349b259f5628cc38e6bcc59f946e6233 } }
   ModuleRef: { use: { path: dimos-module-ref-1.0.0.yaml, sha256: 7f251ceafb2d9ef3b2141c0f5c5f9bc207158cfd8b281f6a99076271cd2f5b42 } }
-  CameraH264: { use: { path: camera-h264-1.0.0.yaml, sha256: 78a9fd645e52b61986a1fbdfc762dca1221e0fd79843823e436e3feebf8e7584 } }
   # an RPC with no arguments: python sends ((), {})
   NoArgs: [cbor, { use: RpcCall, params: [] }]
   # an RPC that returns nothing: None
@@ -19,5 +23,7 @@ encodings:
   Str: [cbor, { use: cddl, rule: tstr }]
   OptionalStr: [cbor, { use: cddl, rule: tstr / null }]
   StrList: [cbor, { use: cddl, rule: "[* tstr]" }]
+  # what the MCP server adds to an agent's skill call (see RpcCall's documentation): the calling agent's context
+  McpContext: [cbor, { use: cddl, rule: "{ * tstr => any } / null" }]
   # anything python's encode() can write; use only when the shape really is open
   AnyCbor: [cbor, { use: cddl, rule: any }]

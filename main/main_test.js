@@ -252,3 +252,30 @@ encodings:
         await Promise.all([program, rulesPath, sharedPath].map((path) => Deno.remove(path)))
     }
 })
+
+Deno.test("media.Png is checked by Kaitai's png.ksy with its imports", async () => {
+    const program = join(repoRoot, "examples/modules/box-filter", `.test-${crypto.randomUUID()}.yaml`)
+    const index = join(repoRoot, "examples/media/index.yaml")
+    await Deno.writeTextFile(program, `name: t
+version: 0.0.1
+follows: []
+imports:
+  media: { path: ../../media/index.yaml, sha256: ${await sha256Hex(await Deno.readFile(index))} }
+`)
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (character) => character.charCodeAt(0))
+    try {
+        const { errors, compileName } = await checkProgram(program)
+        assertEquals(errors, [])
+        const compiled = await compileName("media.Png")
+        assertEquals(decodeWith(compiled.node, png, []).ihdr.width, 1)
+        let threw = false
+        try {
+            decodeWith(compiled.node, png.slice(0, 30), [])
+        } catch {
+            threw = true
+        }
+        assert(threw)
+    } finally {
+        await Deno.remove(program)
+    }
+})

@@ -1,0 +1,20 @@
+kind: template
+version: 1.0.0
+reads: cbor
+documentation: |
+  A numpy array inside CBOR, as dimos's encode() writes one: tag 4044 of [<dtype string, e.g. "<f4">, [<shape>...],
+  <the array's bytes, C order>]. The details say what is expected (dtype, and shape: one entry per axis, a length or
+  null for any); a checker only enforces them through later entries (`at: [dtype]`, `at: [shape]`). The bytes are
+  the dtype's size times the product of the shape.
+format: cddl
+definition: |
+  dimos-ndarray = #6.4044([dtype: tstr, shape: [* uint], data: bstr])
+details_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    dtype: { type: string, pattern: "^[<>|=][a-zA-Z]\\d*$" }
+    shape: { type: array, items: { type: [integer, "null"], minimum: 0 } }
+parts:
+  names: [dtype, shape, data]
+  locate: { dtype: ["#", "0"], shape: ["#", "1"], data: ["#", "2"] }

@@ -117,5 +117,5 @@ imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 
 standards:
-  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }
-  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: cd1b8f84456fb71a4b82936fe08dc600f01c89019d90aaa1a2622a5d74d4fe15 }
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
+  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: 570d11cdc9677283cf0f9a0f09ef85b6406b1d3b61db66506bc90492a49b03cd }

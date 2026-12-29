@@ -104,6 +104,7 @@ Where an encoding is expected (an `!encoding` value, an `encodings` entry, or in
 | `{use: X, ...details}` | X with its details beside it. X is one of the names above, or `{url\|path, sha256}` of an encoding file |
 | `{at: [address], encodings: <expression>}` | the expression applies to one part of the data |
 | `[a, b, ...]` | all of them, in order, each narrowing the ones before |
+| `{one_of: [a, b, ...]}` | any one of them (a PoseStamped or null) |
 
 An address is a list of strings. Its first string must name a part an earlier entry of the same list offers (see
 Parts). Later strings walk further in; they are checked against the data, not the program file.
@@ -142,7 +143,9 @@ An encoding file (what `use: {url|path, sha256}` points at; [encodings/encoding.
 | `parts` | template (optional) | `{names: [...]}` or `{from_details: <JSON pointer>}` (names from a details list, each a string or a single-key map), plus `locate` |
 
 `parts.locate` maps a part name to where it sits in the decoded value: a list of keys (map keys or array indexes as
-strings), where `#` steps into a tagged value (a CBOR tag) to what it tags. A part with no `locate` is found by
+strings), where `#` steps into a tagged value (a CBOR tag) to what it tags. A `*` entry is the pattern for every
+part without its own, with `*` in the list standing for the part's name (a dataclass's fields: `["#", "1", "*"]`).
+A part with no `locate` is found by
 its name as a key; when it isn't one (an RPC call's params bind by position or name), checking data notes it
 as not checked.
 
@@ -184,10 +187,10 @@ Schema languages (atomic; their details give the definition):
 | name | details | reads | hands on |
 |---|---|---|---|
 | `json-schema` | `schema: {...}`, or `url\|path` + `sha256` | a value | the value |
-| `cddl` | `rule: <type expression>`, or `url\|path` + `sha256` of a `.cddl` file (its first rule is the root) | a value (re-encoded as CBOR) | the value |
+| `cddl` | `rule: <type expression>`, or `url\|path` + `sha256` of a `.cddl` file (its first rule is the root, or `root: <rule>`); `includes:` other `.cddl` files | a value (re-encoded as CBOR) | the value |
 | `lcm` | `url\|path` + `sha256` of a `.lcm` file; `includes:` the `.lcm` files its fields' types need | bytes: 8-byte fingerprint + fields | the struct's fields |
 | `protobuf` | `url\|path` + `sha256` of a `.proto` file, `type: <message>` | bytes | the message's fields |
-| `kaitai` | `url\|path` + `sha256` of a `.ksy` file | bytes (all of them) | the `seq` fields |
+| `kaitai` | `url\|path` + `sha256` of a `.ksy` file; `includes:` the `.ksy` files its `meta.imports` name | bytes (all of them) | the `seq` fields |
 | `idl-cdr` | `url\|path` + `sha256` of a `.idl` file, `type: <scoped name>` | bytes: CDR / PL_CDR with its encapsulation header | the type's fields |
 | `idl-xcdr2` | same | bytes: a CDR2 kind | the type's fields |
 

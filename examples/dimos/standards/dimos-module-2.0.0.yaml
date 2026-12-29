@@ -10,13 +10,22 @@ documentation: |
   - runs: how the coordinator starts it. python: "<module path>:<Class>" (runs in a dimos worker process);
     executable: <name> (a native process, named in the program's nix-package executables; it reads the launch line
     on stdin, registers on core/register and serves its own start/stop RPCs).
-  - inputs / outputs: pubsub streams by name. A stream is an !encoding, or {encoding, description, rate_hz,
+  - inputs / outputs / io: pubsub streams by name (io: a stream the module both reads and writes, Python's IO[...]).
+    A stream's encoding is its payload; which transport carries it (LCM channel topic#pkg.Type, zenoh key) is the
+    coordinator's choice, not part of the module's contract. Streams whose payload is CBOR (python objects) say so
+    with a cbor-first encoding. A stream is an !encoding, or {encoding, description, rate_hz,
     optional}. rate_hz is a promise (outputs) or an expectation (inputs); nothing checks it.
   - rpcs: methods other modules and apps may call. args is the CBOR payload of a call, returns the reply's.
-  - skills: rpcs an agent may call (same shape), with a description the agent reads.
-  - config: the JSON the coordinator hands the module (blueprint and CLI values, defaults filled in).
-  - refs: other modules this one calls, each an !encoding of a dimos-module-ref (by instance name, or null to let
-    the coordinator pick the one module that matches).
+  - skills: rpcs an agent may call (same shape), with a description the agent reads; uses (other skills it calls) and
+    lifecycle (`call`: answers when done, `background`: starts and returns at once). A skill call's args carry an
+    extra keyword param, _mcp_context (dimos.McpContext).
+  - config: the JSON the coordinator hands the module (blueprint and CLI values, defaults filled in). Write only the
+    module's own fields: every module also gets dimos's base fields (instance_name, frame_id_prefix, rpc_timeouts,
+    ...), so don't set additionalProperties: false. A value with no JSON form (a callable, a numpy array) is
+    written as what the coordinator sees: its config file's string or omitted, with a comment.
+  - refs: other modules this one calls, each an !encoding of a dimos.ModuleRef (by instance name, or null to let
+    the coordinator pick the one module that matches). A ref is a config field too: the same name in config holds the
+    instance name; refs says what that module must implement.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
@@ -37,6 +46,7 @@ schema:
           properties: { executable: { type: string } }
     inputs: { $ref: "#/$defs/streams" }
     outputs: { $ref: "#/$defs/streams" }
+    io: { $ref: "#/$defs/streams" }
     rpcs: { $ref: "#/$defs/calls" }
     skills: { $ref: "#/$defs/calls" }
     config: { $ref: "#/$defs/encoding" }
@@ -68,3 +78,5 @@ schema:
           description: { type: string }
           args: { $ref: "#/$defs/encoding" }
           returns: { $ref: "#/$defs/encoding" }
+          uses: { type: array, items: { type: string } }
+          lifecycle: { enum: [call, background] }

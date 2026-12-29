@@ -7,7 +7,9 @@ documentation: |
 
   Decoding binds the payload to `params` the way python and rust do: the i-th positional value is param i,
   a keyword value is the param of that name. Refused: too many positional values, an unknown keyword,
-  a param given both ways, a param without a default given neither way.
+  a param given both ways, a param without a default given neither way, a keyword_only param given by position.
+  An agent's skill call is an RPC call with one more keyword param, `_mcp_context` (dimos.McpContext), which the
+  MCP server adds; list it last as {_mcp_context: {default: null, keyword_only: true}}.
   Each param is a part holding that param's CBOR value.
 format: cddl
 definition: |
@@ -18,7 +20,8 @@ details_schema:
   required: [params]
   additionalProperties: false
   properties:
-    # in call order; a param is a name, or {name: {default: value}} when it may be left out
+    # in call order; a param is a name, or {name: {default: value, keyword_only: true}}: default when it may be
+    # left out, keyword_only when it comes after python's `*` (it can't be passed by position)
     params:
       type: array
       items:
@@ -27,6 +30,12 @@ details_schema:
           - type: object
             minProperties: 1
             maxProperties: 1
-            additionalProperties: { type: object, required: [default] }
+            additionalProperties:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                default: {}
+                keyword_only: { type: boolean }
 parts:
   from_details: /params

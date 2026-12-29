@@ -39,6 +39,47 @@ Solution: `follows` may repeat a standard; dimos-module entries carry a `name`, 
 **LCM int64 and big CBOR integers are BigInt, which JSON Schema has no type for.** Solution: the json-schema layer
 checks a BigInt as a number when it fits in 2^53, and as a string (so `type: integer` fails loudly) when it doesn't.
 
+**A value that is one of several encodings.** A planner's `nav_vlm` returns a PoseStamped or null. Solution:
+`{one_of: [a, b, ...]}`; data conforms when any choice accepts it.
+
+**CDDL files couldn't share rules or pick their root.** Nine manipulation result files repeated the same rules.
+Solution: cddl details take `includes:` (other .cddl files) and `root:` (the rule data must match).
+
+**Only dimos's message tag had a template.** Python enums (tag 4046), dataclasses and pydantic models (4048, 4049)
+and numpy arrays (4044) arrive in RPC arguments and returns too. Solution: `dimos.Enum`, `dimos.Dataclass`,
+`dimos.NdArray` templates, whose parts (`value`, each field, `dtype`/`shape`/`data`) are located in the tag. A
+template's `locate` may give a `*` pattern for parts named by its details (each dataclass field).
+
+**Agent skill calls carry an argument the code never declares** (`_mcp_context`, added by the MCP server).
+Solution: RpcCall params take `keyword_only`, and `dimos.McpContext` is the argument's encoding; dimos-module skills
+take `uses` and `lifecycle` (call / background).
+
+**Python's `IO[...]` streams** are read and written by one module. Solution: dimos-module `io:`.
+
+**Every app wrote its own PNG, JPEG and MCAP encoding.** Solution: [examples/media/](../examples/media/), a shared
+library. PNG, JPEG and MCAP are checked by Kaitai Struct's own format descriptions (with their `meta.imports`,
+given as kaitai `includes:`); MJPEG streams, Rerun .rrd and H.264 are unenforced.
+
+**A zenoh rule covering several message types could hold only one encoding,** and the gateway converts some streams
+(camera images arrive as H.264). Solution: zenoh-acl rules take `encodings:` per key expression and `delivers:`
+(what the page really receives). The standard also says what Desktop grants without asking (an app's own frontend
+topics), which made deny-all rules look wrong.
+
+**Calls to another app couldn't say their body formats** (Controller's MCAP download). Solution: http-client endpoints
+take `request:` and `response:` encodings.
+
+**WebSockets and server-sent events had no place in OpenAPI.** Solution: an operation's `x-stream: {kind,
+receives, sends}` (Go2 Ctrl's video WebSocket is a Kaitai-described frame wrapping an H.264 access unit).
+
+**Frame names and edges that depend on config** (GO2's `odom_frame_id`, edges only while `publish_tf`). Solution:
+dimos-tf-module frames take `{config, default}` and edges `{edge, when}`.
+
+**dimos builds Rust crates with `nix build -f native/rust <crate>`, not a flake.** Solution: nix-package `file:`.
+
+**The converter dropped every comment, and denied zenoh to apps that never asked.** Solution: it moves YAML nodes
+(comments travel with them), and writes no zenoh-acl entry for a file without a zenoh section from spec v1.2 on
+(and allow-all before it, as Desktop does).
+
 ## Proposed
 
 **An RPC call's params bind by position or by name, so a static `locate` can't find them.** The program file is
@@ -99,3 +140,22 @@ encoding identity instead of class, which is what lets Rust and Python modules c
 **Representation choices leak into addresses.** `at:` into XML depends on how the xml layer represents attributes
 (`@_name`), into CBOR on tags being `{tag, value}`. Solution: the spec fixes each built-in's decoded shape (the
 "hands on" column), so addresses mean the same in every checker.
+
+**Rates that depend on config.** A camera's rate is its `fps` setting. Solution: `rate_hz: {config: fps}` like tf
+frames; not built (the examples give the default's rate).
+
+**Config values with no JSON form** (transforms, callables, numpy arrays in a module's config). dimos turns them into
+repr strings. Solution: give them an encoding (a Dataclass, an NdArray) once dimos's config passes them as CBOR
+rather than JSON; until then they are left open with a comment.
+
+**Python-only message types** (`GraspCandidateArray`, `TrajectoryStatus`, `files.File`) have no .lcm, so the message
+libraries can't name them. Solution: write them as .lcm in dimos, or as Dataclass encodings in the module's file.
+
+**`at:` can't reach into an OpenAPI schema,** so a body that is JSON with an embedded XML string repeats the schema
+in a json-schema layer. Solution: let x-encoding stand in for the whole content entry (schema included).
+
+**CDDL has no parts,** so message bytes nested inside a CDDL-described map go unchecked. Solution: CDDL parts from the
+root rule's map keys (cddl's AST has them).
+
+**The hardware standard has no user on dimos main yet** (no module uses @native_hardware_module there; xArm's
+hardware module lives on a branch). It stays as designed; the first hardware module on main is its test.

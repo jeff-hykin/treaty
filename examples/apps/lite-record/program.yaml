@@ -213,7 +213,7 @@ standards:
     sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
-    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+    sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75
   nix-package@1.0.0:
     path: ../../dimos/standards/nix-package-1.0.0.yaml
-    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc
+    sha256: 150ca430f06e57ad2800c66ed4b8d71c5963b56f74c090a1a5db1d9dacf8cbad

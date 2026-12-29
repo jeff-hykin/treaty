@@ -1,7 +1,0 @@
-kind: unenforced
-version: 1.0.0
-documentation: |
-  An MCAP recording (https://mcap.dev/spec): the magic `0x89 M C A P 0x30 \r \n`, a Header record, data records
-  (Schema, Channel, Message, Chunk; chunks may be compressed), a Footer and the magic again. Controller's recorder
-  writes one channel per dimos stream, its messages as ROS 2 CDR where the type has a ROS 2 equivalent and as LCM
-  otherwise (each channel's message_encoding says which), plus the running dimos's logs unless turned off.

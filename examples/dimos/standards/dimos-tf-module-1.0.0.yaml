@@ -9,7 +9,9 @@ documentation: |
   - module: the dimos-module entry (by name) this applies to.
   - frames_local: role -> frame name, put under the module's blueprint namespace (robot1/base_link).
   - frames_global: role -> frame name shared by every module (world, map).
+    A frame name is a string, or {config: <field>, default: <name>} when a config field sets it.
   - edges: [parent role, child role] pairs the module publishes; the tf buffer refuses any other edge from it.
+    {edge: [parent, child], when: <config field>} is an edge published only while that boolean field is true.
   The module publishes tf_msgs.TFMessage on its tf output; the coordinator checks that every frame has one parent.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
@@ -22,6 +24,21 @@ schema:
     frames_global: { $ref: "#/$defs/frames" }
     edges:
       type: array
-      items: { type: array, prefixItems: [{ type: string }, { type: string }], minItems: 2, maxItems: 2 }
+      items:
+        oneOf:
+          - { $ref: "#/$defs/edge" }
+          - type: object
+            required: [edge, when]
+            additionalProperties: false
+            properties: { edge: { $ref: "#/$defs/edge" }, when: { type: string } }
   $defs:
-    frames: { type: object, additionalProperties: { type: string } }
+    edge: { type: array, prefixItems: [{ type: string }, { type: string }], minItems: 2, maxItems: 2 }
+    frames:
+      type: object
+      additionalProperties:
+        oneOf:
+          - { type: string }
+          - type: object
+            required: [config, default]
+            additionalProperties: false
+            properties: { config: { type: string }, default: { type: string } }

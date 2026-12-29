@@ -1,12 +1,33 @@
 #!/usr/bin/env -S deno run --allow-all
 // Converts a DimOS Desktop app's dimos.yaml (spec v1.5 - v1.11) into a Treaty program.yaml, one standard per concern.
 // Usage: scripts/dimos_yaml_to_program.js <app checkout> <out dir>
-// Prints what it could not map; those keys need a person.
+// Comments travel with the values they sit on (a comment above a key goes above its value). Prints what it could not
+// map; those keys need a person.
 import { basename, join, relative, resolve } from "jsr:@std/path@1"
-import { parse, stringify } from "https://esm.sh/yaml@2.6.1"
+import { Document, isMap, isNode, parseDocument } from "https://esm.sh/yaml@2.6.1"
 
 const [appDir, outDir] = Deno.args
-const source = parse(await Deno.readTextFile(join(appDir, "dimos.yaml")))
+const sourceDocument = parseDocument(await Deno.readTextFile(join(appDir, "dimos.yaml")))
+const source = sourceDocument.toJS()
+
+/** the YAML node at a path in dimos.yaml, with the comment above its key moved onto it (plain values stay plain) */
+function node(...path) {
+    const parent = path.length > 1 ? sourceDocument.getIn(path.slice(0, -1), true) : sourceDocument.contents
+    const pair = isMap(parent) ? parent.items.find((item) => (item.key?.value ?? item.key) == path.at(-1)) : null
+    const value = sourceDocument.getIn(path, true)
+    if (!isNode(value)) {
+        return value
+    }
+    const copy = value.clone()
+    // a comment above a map's first key belongs to the map itself in the parsed document
+    const keyComment = pair?.key?.commentBefore ?? (parent?.items?.[0] == pair ? parent?.commentBefore : null)
+    if (keyComment) {
+        copy.commentBefore = copy.commentBefore ? `${keyComment}\n${copy.commentBefore}` : keyComment
+    }
+    return copy
+}
+
+const specMinor = Number(String(source["spec-version"] ?? "v1.0").split(".")[1] ?? 0)
 const hasFlake = await Deno.stat(join(appDir, "flake.nix")).then(() => true, () => false)
 const flakeText = hasFlake ? await Deno.readTextFile(join(appDir, "flake.nix")) : ""
 const unmapped = []
@@ -19,19 +40,19 @@ if (source.theme != null) {
 }
 desktopApp.serves = hasFlake && flakeText.includes("dimos-app-server") ? { server: "dimos-app-server" } : "static"
 if (source.dev) {
-    desktopApp.dev = source.dev
+    desktopApp.dev = node("dev")
 }
 if (source.connects) {
-    desktopApp.connects = source.connects
+    desktopApp.connects = node("connects")
 }
 if (source.frontend?.css) {
-    desktopApp.css = source.frontend.css
+    desktopApp.css = node("frontend", "css")
 }
 const clients = []
 let zenohGateway = null
 for (const [provider, value] of Object.entries(source.uses ?? {})) {
     if (provider == "@css") {
-        desktopApp.css = value
+        desktopApp.css = node("uses", provider)
         continue
     }
     if (provider == "@zenoh-gateway") {
@@ -51,26 +72,29 @@ for (const [provider, value] of Object.entries(source.uses ?? {})) {
             client.optional = value.optional
         }
         if (value.env) {
-            desktopApp.env = { ...(desktopApp.env ?? {}), ...value.env }
+            desktopApp.env = node("uses", provider, "env")
         }
-        endpoints = value.endpoints ?? null
+        endpoints = value.endpoints ? node("uses", provider, "endpoints") : null
         for (const key of Object.keys(value)) {
             if (!["version", "env", "endpoints", "optional"].includes(key)) {
                 unmapped.push(`uses.${provider}.${key}`)
             }
         }
     }
-    if (endpoints?.length) {
+    if (Array.isArray(value)) {
+        endpoints = node("uses", provider)
+    }
+    if (endpoints && (endpoints.items ?? endpoints).length) {
         client.endpoints = endpoints
     }
     if (client.endpoints || client.version) {
         clients.push(client)
     }
 }
-const provides = source.provides ? structuredClone(source.provides) : null
-if (provides?.["x-private"]) {
-    desktopApp.private = provides["x-private"]
-    delete provides["x-private"]
+const provides = source.provides ? node("provides") : null
+if (source.provides?.["x-private"]) {
+    desktopApp.private = node("provides", "x-private")
+    provides.delete("x-private")
 }
 follows.push({ "desktop-app@1.0.0": desktopApp })
 for (const client of clients) {
@@ -79,15 +103,16 @@ for (const client of clients) {
 if (provides) {
     follows.push({ "http-api@1.0.0": provides })
 }
-if (source.zenoh || zenohGateway) {
+// no zenoh section: from spec v1.2 the pages get nothing (so no entry); before it they got everything
+if (source.zenoh || (zenohGateway && specMinor < 2)) {
     const acl = {}
     if (zenohGateway) {
         acl.gateway = zenohGateway
     }
-    acl.default_permission = source.zenoh?.default_permission ?? "deny"
+    acl.default_permission = source.zenoh?.default_permission ?? (specMinor < 2 ? "allow" : "deny")
     for (const side of ["read", "write"]) {
         if (source.zenoh?.[side]) {
-            acl[side] = source.zenoh[side]
+            acl[side] = node("zenoh", side)
         }
     }
     for (const key of Object.keys(source.zenoh ?? {})) {
@@ -104,10 +129,10 @@ if (hasFlake) {
         nix.executables = { "dimos-app-server": "bin/dimos-app-server" }
     }
     if (source.caches) {
-        nix.caches = source.caches
+        nix.caches = node("caches")
     }
     if (source.nix?.cache) {
-        nix.prebuilt = source.nix.cache
+        nix.prebuilt = node("nix", "cache")
     }
     follows.push({ "nix-package@1.0.0": nix })
 }
@@ -126,5 +151,5 @@ const standards = Object.fromEntries(used.map((key) => {
 const program = { name: basename(resolve(appDir)), version: String(source.version ?? "0.0.0"), follows, standards }
 const header = `# ${source.title}: converted from dimos.yaml (spec ${source["spec-version"]}) by scripts/dimos_yaml_to_program.js\n\n`
 await Deno.mkdir(outDir, { recursive: true })
-await Deno.writeTextFile(join(outDir, "program.yaml"), header + stringify(program, { lineWidth: 120, indent: 2 }))
+await Deno.writeTextFile(join(outDir, "program.yaml"), header + new Document(program).toString({ lineWidth: 120, indent: 2 }))
 console.log(unmapped.length ? `unmapped: ${unmapped.join(", ")}` : "all keys mapped")

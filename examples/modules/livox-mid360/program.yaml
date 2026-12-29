@@ -26,7 +26,8 @@ follows:
       # No rpcs: the Rust process serves only the start/stop every native module has.
   - nix-package@1.0.0:
       # Not a flake: native/rust/default.nix builds every crate of the workspace by its crate name
-      # (`nix build -f native/rust dimos-livox`); this names that attribute.
+      # (`nix build -f native/rust dimos-livox`). The path is as it would be with this file at the dimos repo's root.
+      file: native/rust
       packages:
         x86_64-linux: dimos-livox
         aarch64-linux: dimos-livox
@@ -108,5 +109,5 @@ imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 
 standards:
-  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }
-  nix-package@1.0.0: { path: ../../dimos/standards/nix-package-1.0.0.yaml, sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc }
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
+  nix-package@1.0.0: { path: ../../dimos/standards/nix-package-1.0.0.yaml, sha256: 150ca430f06e57ad2800c66ed4b8d71c5963b56f74c090a1a5db1d9dacf8cbad }

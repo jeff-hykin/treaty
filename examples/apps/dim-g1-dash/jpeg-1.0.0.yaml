@@ -1,4 +1,0 @@
-kind: unenforced
-version: 1.0.0
-documentation: |
-  One JPEG image (JFIF/Exif baseline or progressive): starts with the SOI marker FF D8 and ends with EOI FF D9.

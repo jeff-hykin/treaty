@@ -1,13 +1,16 @@
 version: 1.0.0
 documentation: |
   What the program's pages may do on dimos's zenoh bus through Desktop's zenoh-gateway, as zenoh's ACL config.
-  Without this entry a page gets nothing.
+  Without this entry a page gets nothing, except its own frontend topics (<app prefix>/frontend/**), which Desktop
+  always grants an app's pages and its server.
 
   - gateway: the zenoh-gateway versions it works with, as a range.
   - default_permission: allow or deny for anything no rule covers.
-  - read / write: rules {id, messages, key_exprs, permission, encoding}. messages are zenoh's
+  - read / write: rules {id, messages, key_exprs, permission, encoding, encodings, delivers}. messages are zenoh's
     (put, delete, declare_subscriber, query, reply, declare_queryable, liveliness_token, ...). key_exprs are dimos's
-    own keys, no prefix. encoding (optional) is what the samples on those keys are, as an !encoding.
+    own keys, no prefix. encoding: what the samples on every key of the rule are; encodings: the same per key_expr
+    (a rule covering several message types). delivers: what the page actually receives when the gateway converts
+    the samples on the way (a sensor_msgs.Image stream delivered as H.264).
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
   type: object
@@ -30,4 +33,7 @@ schema:
           messages: { type: array, items: { type: string } }
           key_exprs: { type: array, items: { type: string } }
           permission: { enum: [allow, deny] }
-          encoding: { type: object, required: ["!encoding"] }
+          encoding: { $ref: "#/$defs/encoding" }
+          encodings: { type: object, additionalProperties: { $ref: "#/$defs/encoding" } }
+          delivers: { $ref: "#/$defs/encoding" }
+    encoding: { type: object, required: ["!encoding"] }

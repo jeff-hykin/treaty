@@ -1,0 +1,19 @@
+kind: template
+version: 1.0.0
+reads: cbor
+documentation: |
+  A Python enum member inside CBOR, as dimos's encode() writes one: tag 4046 of [<class "module:qualname">, <value>]
+  (the member's value, not its name: a Flag combination has no name). The part `value` holds the value, so a later
+  entry can list the allowed ones.
+format: cddl
+definition: |
+  dimos-enum = #6.4046([class: tstr, value: any])
+details_schema:
+  type: object
+  required: [class]
+  additionalProperties: false
+  properties:
+    class: { type: string, pattern: "^[A-Za-z_][\\w.]*:[A-Za-z_][\\w.]*$" }
+parts:
+  names: [value]
+  locate: { value: ["#", "1"] }

@@ -1,9 +1,0 @@
-kind: unenforced
-version: 1.0.0
-documentation: |
-  An M20 Ctrl recording: an MCAP file (mcap.dev/spec), unchunked, with a summary when it was closed cleanly (one a
-  crash left open is finished on the app's next start). JSON messages on JSON-schema channels: /boards/<board>/stats
-  (1 Hz), /boards/<board>/link, /blueprint/<stream> (blueprint mode, one peek a second), /robot_action,
-  /robot/{basic,motion,devices,errors} and /logs. The live dimos streams the Record options pick are raw, in dimos's
-  mcap layout: one channel per stream named like it, no schema, "lcm" as the message encoding, dimos.* metadata
-  (dimos.zenoh_key among them).

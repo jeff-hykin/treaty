@@ -9,7 +9,8 @@ documentation: |
   - version: the provider versions it works with, as a range (">=0.5 <0.6"); omitted = any.
   - optional: the program works without this provider (another app that may not be installed).
   - endpoints: "METHOD path" ({param} for path parameters), each mapped to why it's called, or to
-    {description, optional (the program works without it), fields (top-level request/response fields it relies on)}.
+    {description, optional (the program works without it), fields (top-level request/response fields it relies on),
+    request / response (the bodies it sends and expects, as !encoding, when they aren't the provider's JSON)}.
     A bare "METHOD path" string is allowed but should say why.
 schema:
   $schema: "https://json-schema.org/draft/2020-12/schema"
@@ -37,6 +38,8 @@ schema:
                   properties:
                     description: { type: string }
                     optional: { type: boolean }
+                    request: { type: object, required: ["!encoding"] }
+                    response: { type: object, required: ["!encoding"] }
                     fields:
                       type: object
                       additionalProperties: false

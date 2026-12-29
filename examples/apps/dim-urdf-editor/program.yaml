@@ -413,13 +413,13 @@ standards:
     sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
   http-client@1.0.0:
     path: ../../dimos/standards/http-client-1.0.0.yaml
-    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+    sha256: 3998ac25fb3c4d439f4fefb38ffa542384e370dbcf7b39789de980b1feba5c71
   http-api@1.0.0:
     path: ../../dimos/standards/http-api-1.0.0.yaml
-    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+    sha256: ffeafcb409f2c56ed9782faccf0659a2d7643ddf59550bbc294b63c9c59b8b75
   zenoh-acl@1.0.0:
     path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
-    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+    sha256: a37a3d2686ebaa12bcd3cb7f9cca7dca707d097935231eec4720466c2e5881c1
   nix-package@1.0.0:
     path: ../../dimos/standards/nix-package-1.0.0.yaml
-    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc
+    sha256: 150ca430f06e57ad2800c66ed4b8d71c5963b56f74c090a1a5db1d9dacf8cbad

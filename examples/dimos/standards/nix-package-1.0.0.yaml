@@ -1,8 +1,11 @@
 version: 1.0.0
 documentation: |
-  The program is built by nix from a flake at the program file's directory.
+  The program is built by nix: from a flake at the program file's directory (`nix build .#<attr>`), or, with file:,
+  from a nix file (`nix build -f <file> <attr>`, as dimos builds its Rust crates from native/rust).
 
-  - packages: flake output attribute per system (aarch64-darwin, x86_64-darwin, x86_64-linux, aarch64-linux).
+  - file: the nix file, relative to the program file, when it isn't a flake.
+  - packages: the attribute to build per system (aarch64-darwin, x86_64-darwin, x86_64-linux, aarch64-linux); with
+    file:, the same attribute usually serves every system.
   - executables: name -> path inside the built package; other standards name executables by these names.
   - caches: binary caches the build may pull from (substituter url + public key).
   - prebuilt: attributes built on one system for another (cross builds pushed to the caches), system -> [attribute].
@@ -12,6 +15,7 @@ schema:
   required: [packages]
   additionalProperties: false
   properties:
+    file: { type: string }
     packages:
       type: object
       propertyNames: { enum: [aarch64-darwin, x86_64-darwin, x86_64-linux, aarch64-linux] }
