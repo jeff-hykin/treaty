@@ -1,0 +1,102 @@
+# Viser: converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+
+name: dim-viser
+version: 0.3.1
+follows:
+  - desktop-app@1.0.0:
+      title: Viser
+      icon: icon.svg
+      serves:
+        server: dimos-app-server
+      env:
+        DIMOS_APP.socket: the unix socket this server binds
+        DIMOS_APP.dataDir: its own folder, for the scenes it keeps
+      private:
+        - api/state/*
+        - api/target/*
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - GET /info/apps
+        - GET /management/gateways/zenoh
+        - POST /ui/apps/{pkg}/frontend/{topic}
+  - http-api@1.0.0:
+      openapi: 3.1.0
+      info:
+        title: Viser
+        version: 1.0.0
+        description: "Viser: shows the 3D manipulation planning view (viser) a dimos manipulation blueprint serves, inside Desktop"
+        x-when: you need to show or check the manipulation planning view (viser)
+      paths:
+        /api/state:
+          get:
+            description: "Viser's state. Takes nothing; answers JSON: target ({host, port} or {url}, the viser server it frames),
+              targetOrigin, frameUrl (the frame's src), loopback (whether the target is this machine), reachable (true
+              or false once checked, null before; it is only while a manipulation blueprint with the viser backend
+              runs), checkedAt (when it was last checked), reload (a counter api/reconnect bumps) and hint (how to start
+              one)"
+            x-when: you need to know which viser server is shown and if it is up
+            x-dimos-role: context
+        /api/target:
+          post:
+            description: "Point at a viser server (the UI's host/port + Connect), saved across restarts: host and port (default
+              8095) of the viser a manipulation blueprint serves, or url, a full http(s) URL (it wins over host/port).
+              Checks it right away and answers the new state (as api/state, with reachable); a bad host, port or url
+              gets 400"
+            x-when: you want Viser to show a viser server at another host, port or URL
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      host:
+                        type: string
+                        description: viser host, e.g. localhost (default), or host:port, or an http(s) URL
+                      port:
+                        type: string
+                        description: viser port (default 8095)
+                      url:
+                        type: string
+                        description: a full http(s) URL instead of host/port
+        /api/reconnect:
+          post:
+            description: Check the viser server again now and reload its frame in the open pages. Takes nothing; answers the state
+              (as api/state)
+            x-when: the viser view is blank or stale, e.g. after its blueprint restarted
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+  - nix-package@1.0.0:
+      packages:
+        aarch64-darwin: packages.aarch64-darwin.dimosApp
+        x86_64-darwin: packages.x86_64-darwin.dimosApp
+        x86_64-linux: packages.x86_64-linux.dimosApp
+        aarch64-linux: packages.aarch64-linux.dimosApp
+      executables:
+        dimos-app-server: bin/dimos-app-server
+      caches:
+        - url: https://dimos-desktop.cachix.org
+          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+      prebuilt:
+        aarch64-linux:
+          - packages.aarch64-darwin.dimosApp-aarch64-linux
+          - packages.x86_64-linux.dimosApp-aarch64-linux
+        x86_64-linux:
+          - packages.aarch64-darwin.dimosApp-x86_64-linux
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  http-api@1.0.0:
+    path: ../../dimos/standards/http-api-1.0.0.yaml
+    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+  nix-package@1.0.0:
+    path: ../../dimos/standards/nix-package-1.0.0.yaml
+    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc

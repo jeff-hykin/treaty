@@ -1,0 +1,729 @@
+# Recordings: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+
+name: dim-recordings
+version: 0.5.2
+follows:
+  - desktop-app@1.0.0:
+      title: Recordings
+      icon: icon.svg
+      theme: 2
+      serves:
+        server: dimos-app-server
+      env:
+        DIMOS_APP.socket: the unix socket this server binds
+        DIMOS_APP.name: names this install in its own links and notifications
+        DIMOS_APP.dataDir: its own folder, for the thumbnail cache and settings
+        DIMOS_APP.desktopUrl: Desktop's loopback origin, which the gateway is asked through
+        DIMOS_APP.dimosDir: the dimos checkout a cloud preview renders with
+        DIMOS_APP.dimosPython: the python that checkout's venv provides
+        DIMOS_APP.recordingsDir:
+          required: false
+          description: where recordings go when the gateway is down
+      private:
+        - api/state/*
+        - api/recordings/*
+        - api/replay/*
+        - api/drives/*
+        - api/jobs/*
+        - api/uploads/*
+        - api/thumbnails/*
+        - api/notes/*
+  - http-client@1.0.0:
+      provider: "@dimos-gateway"
+      endpoints:
+        - GET /cloud/uploads
+        - POST /cloud/uploads
+        - DELETE /cloud/uploads
+        - GET /cloud/account
+        - GET /history/recordings
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - POST /ui/apps/{pkg}/open
+        - GET /info/apps
+        - POST /ui/notifications
+        - POST /ui/apps/{pkg}/frontend/{topic}
+        - GET /management/gateways/zenoh
+  - http-client@1.0.0:
+      provider: dim-map-builder
+      optional: true
+      endpoints:
+        - POST api/open
+  - http-client@1.0.0:
+      provider: dim-rerun
+      optional: true
+      endpoints:
+        - POST api/open
+  - http-api@1.0.0:
+      openapi: 3.1.0
+      info:
+        title: Recordings
+        version: 1.0.0
+        description: "Recordings: the robot recordings in Desktop's recordings folder (.db memory2 SQLite, .mcap, and the .rrd
+          files made from them): list and sort them, inspect their streams and tf tree, keep notes, preview their main
+          camera, rename, delete, duplicate, convert between formats, open them (Replayer, Map Editor, Foxglove, Rerun),
+          upload them to the Dimensional cloud, and bring recordings in from a plugged-in USB drive (GET api/drives,
+          POST api/drives/transfer). GET api/recordings is the overview."
+        x-when: you need to browse, convert, open or upload robot recordings
+      paths:
+        /api/recordings:
+          get:
+            description: "The recordings folder: each .db/.mcap recording (name, size, duration, when recorded, a stream summary,
+              how many warnings, note, preview state, what can open it, the .rrd files made from it) and standalone .rrd
+              files, sorted and in date sections (Today, Yesterday, This week, Last week, This month, then by month)
+              when sorted by date"
+            x-dimos-role: context
+            parameters:
+              - name: sort
+                in: query
+                schema:
+                  type: string
+                description: date (default) | size | duration | name
+              - name: order
+                in: query
+                schema:
+                  type: string
+                description: desc (default) | asc
+              - name: tz
+                in: query
+                schema:
+                  type: number
+                description: the viewer's Date.getTimezoneOffset() in minutes (for Today/Yesterday)
+              - name: extraDirs
+                in: query
+                schema:
+                  type: string
+                description: the extra folders to scan too, a JSON array of paths (~ is expanded); they stay the extra folders until the
+                  next call that gives them (the page keeps its list in its own storage and sends it with each list)
+        /api/extra-dirs:
+          put:
+            description: "Scan these folders too, besides the shared recordings folder (what the page's Settings sets; it keeps the
+              list itself): each folder's path, how many recordings it holds, or why it couldn't be read"
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      dirs:
+                        type: array
+                        items:
+                          type: string
+                        description: the folders' paths (~ is expanded); [] scans only the shared folder
+                    required:
+                      - dirs
+        /api/recordings/{id}:
+          get:
+            description: "One recording in full: the list fields plus its inspection: every stream's type, encoding, count, rate
+              (hz), p99 and largest gap, the tf frame tree (edges with rate and first/last time, roots, frames with two
+              parents) — what `dtk data summary` prints — and warnings (kind, message, detail, stream/frame, at =
+              seconds in): a broken tf tree (two parents, cycle, separate trees, a stream's frame tf never publishes,
+              transforms that stop early or start late) and streams with outlier gaps, a rate drop, or a late start /
+              early stop. The inspection is null while a file over 512 MB is still being read in the background (the
+              list's `inspected` says when)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+          delete:
+            description: Delete a recording file (permanent; the page asks first). A symlinked recording loses only the link. Its
+              .rrd files stay
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/thumbnail:
+          get:
+            summary: "The preview sprite: its frames side by side (a jpeg; frame count and size in the list's `thumbnail`)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/note:
+          put:
+            summary: Set the recording's note (kept in this app's data, not in the file; empty text clears it)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      text:
+                        type: string
+                        description: the note
+                    required:
+                      - text
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/rename:
+          post:
+            description: Rename a recording (the extension stays; its SQLite sidecars and same-name .rrd follow it, and so does its
+              note)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the new name, with or without extension
+                    required:
+                      - name
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/duplicate:
+          post:
+            summary: Copy a recording next to itself ("<name> copy.db", or `name`)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: "the copy's name (default: \"<name> copy\")"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/convert:
+          post:
+            description: Convert a .db or .mcap to another format with dtk (to = db | mcap | rrd); the new file lands next to it (an
+              .rrd under the same name, so it lists with it). Returns a job; follow it with GET api/jobs/{job}
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      to:
+                        type: string
+                        description: db | mcap | rrd
+                    required:
+                      - to
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/jobs:
+          get:
+            summary: "Conversion jobs, newest first: state, progress (0..1), the converter's last line, the result's path"
+        /api/jobs/{job}:
+          get:
+            summary: One conversion job
+            parameters:
+              - name: job
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: job id
+          delete:
+            summary: Cancel a running conversion (its partial output is removed)
+            parameters:
+              - name: job
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: job id
+        /api/recordings/{id}/open:
+          post:
+            description: "Open a recording: target = replayer (this app's player), map-editor (the dim-map-builder app, when
+              installed), foxglove (when installed, for an .mcap whose image/point cloud/camera_info channels are CDR),
+              rerun (an .rrd: the Rerun app, else the rerun viewer). The list's `opens` says which are available and why
+              not"
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      target:
+                        type: string
+                        description: replayer | map-editor | foxglove | rerun
+                      show:
+                        type: boolean
+                        description: switch Desktop's window to the app that opened it (default true); false = load only, the answer's `app`
+                          says which
+                    required:
+                      - target
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/reveal:
+          post:
+            summary: Show the file in Finder (macOS) or the file manager (Linux), on the machine running Desktop
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/path:
+          get:
+            summary: The recording's absolute path (what the page's Copy path copies)
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/upload:
+          post:
+            description: Upload a recording to the Dimensional cloud (Desktop's /gateways/dimos/cloud/uploads; queues until logged
+              in). Follow it with GET api/uploads; when done the row carries `uploaded.link`
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/reupload:
+          post:
+            description: "Upload an already uploaded recording again, as name.v2.mcap (then v3, ...; a name.v2 goes up as v3),
+              keeping the earlier upload. The row's `uploaded` says whether it changed since (`changed`, by its topic
+              summary: each stream's name, type, count and first/last time; `changes` lists what moved) and what it
+              would be called (`nextName`). An unchanged one needs force: true"
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      force:
+                        type: boolean
+                        description: re-upload even when its topic summary hasn't changed
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/recordings/{id}/cloud-preview:
+          post:
+            description: "TEMPORARY: build an uploaded .mcap's console preview here and send it to the cloud (finished .mcap uploads
+              get one on their own; this is for ones from before)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/uploads:
+          get:
+            description: "The uploads tray: each upload's state, phase, bytes, rate and ETA, link when done; whether it waits for
+              login; the cloud account"
+        /api/uploads/{upload}:
+          delete:
+            summary: Cancel a queued or running upload, or remove a finished one from the tray
+            parameters:
+              - name: upload
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: upload id
+        /api/uploads/{upload}/retry:
+          post:
+            summary: Retry a failed or cancelled upload
+            parameters:
+              - name: upload
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: upload id
+        /api/thumbnails:
+          get:
+            description: "The preview job: which recording it's working on, and the last results with their wall and CPU time (it
+              runs one recording at a time in a child process under nice -n 19 and ionice)"
+        /api/drives:
+          get:
+            description: "Plugged-in removable drives (USB sticks, SD cards) that have recordings on them: each drive's name, mount,
+              free space and its .mcap / .db files (path, size, modified, preview state), plus the recordings folder's
+              free space and the transfers so far"
+            x-dimos-role: context
+        /api/drives/rescan:
+          post:
+            summary: Look for drives again and re-read the recordings on each
+        /api/drives/thumbnail:
+          get:
+            summary: A drive recording's preview sprite (a jpeg, like api/recordings/{id}/thumbnail)
+            parameters:
+              - name: path
+                in: query
+                schema:
+                  type: string
+                required: true
+                description: the file's path on the drive
+        /api/drives/transfer:
+          post:
+            description: Copy or move recordings from a plugged-in drive into the recordings folder. Never overwrites (a taken name
+              becomes "name 2"), refuses when there isn't room, and runs one file at a time; returns the transfers,
+              which GET api/drives follows
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      paths:
+                        type: array
+                        items:
+                          type: string
+                        description: files on the drive
+                      mode:
+                        type: string
+                        description: copy (default) | move (deletes it from the drive once copied)
+                      name:
+                        type: string
+                        description: a new name for the copy (only with one path)
+                    required:
+                      - paths
+        /api/drives/transfer/{id}:
+          delete:
+            summary: Cancel a transfer (a half-copied file is removed; the drive's file is untouched)
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the transfer id
+        /api/drives/rename:
+          post:
+            summary: Rename a recording on a plugged-in drive, in place (keeps its extension; refuses a taken name)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        description: the file's path on the drive
+                      name:
+                        type: string
+                        description: the new name
+                    required:
+                      - path
+                      - name
+        /api/replay/{id}:
+          get:
+            description: "The Replayer's view of a recording: start/end, every stream (type, kind: image | cloud | tf | pose | info
+              | other, count, first/last time), scrubbing-thumbnail progress, and the playhead of each page playing it"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/replay/{id}/timeline:
+          get:
+            description: "Per-stream message density for the timeline rows: the recording's span cut into `bins` equal slices and
+              each stream's message count per slice (ticks), plus its exact times when it has at most `exact` messages"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: bins
+                in: query
+                schema:
+                  type: number
+                description: slices (default 1200)
+              - name: exact
+                in: query
+                schema:
+                  type: number
+                description: send exact times for streams with at most this many messages in the window (default 2000)
+              - name: from
+                in: query
+                schema:
+                  type: number
+                description: "window start (recording time, seconds; default: the start)"
+              - name: to
+                in: query
+                schema:
+                  type: number
+                description: "window end (recording time, seconds; default: the end)"
+        /api/replay/{id}/ws:
+          get:
+            description: "The playback stream (a websocket the page opens): it sends {op:sub, id, stream, as: lcm | image | cloud |
+              header} and {op:at, t, mode: play | scrub | pause, seq}; the backend answers with what each stream has at
+              the playhead (binary: u32 header length, JSON header, payload) and {op:done, seq}"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/replay/{id}/control:
+          post:
+            description: "Drive the Replayer pages showing this recording: action = play | pause | seek (t: seconds since the
+              recording's start) | speed (speed: 0.25..8)"
+            x-dimos-role: context
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                        description: play | pause | seek | speed
+                      t:
+                        type: number
+                        description: "seek: seconds since the start"
+                      speed:
+                        type: number
+                        description: "speed: playback rate"
+                    required:
+                      - action
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+        /api/replay/{id}/frame:
+          get:
+            description: "One camera frame as an image (jpeg, or png for raw pixels): the stream's message at or before time t
+              (seconds since the start; default the first frame); without a stream, the main camera (color first)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: query
+                schema:
+                  type: string
+                description: "image stream (default: the main camera)"
+              - name: t
+                in: query
+                schema:
+                  type: number
+                description: seconds since the start (default 0)
+        /api/replay/{id}/message:
+          get:
+            description: "One stream's message at or before time t (seconds since the start), decoded to JSON (long arrays
+              shortened): what the player shows for that stream at that moment"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: query
+                schema:
+                  type: string
+                required: true
+                description: stream (topic) name
+              - name: t
+                in: query
+                schema:
+                  type: number
+                description: seconds since the start (default 0)
+        /api/replay/{id}/raw:
+          get:
+            description: "One stream's message number `index`, its encoded bytes as published (a .db's lz4 framing undone; the
+              x-message-time header is its time): what the Replayer reads a robot's meshes from (file_info/**)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: query
+                schema:
+                  type: string
+                required: true
+                description: stream (topic) name
+              - name: index
+                in: query
+                schema:
+                  type: number
+                description: the message's number in its stream, from 0
+        /api/replay/{id}/path:
+          get:
+            description: "The whole route of a pose stream (nav_msgs Odometry / PoseStamped): up to maxPoints [t, x, y, z] in its
+              frame (what the player draws as the odometry path)"
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: query
+                schema:
+                  type: string
+                required: true
+                description: stream (topic) name
+              - name: maxPoints
+                in: query
+                schema:
+                  type: number
+                description: most points (default 4000)
+        /api/recordings/{id}/streams/{stream}/rename:
+          post:
+            description: "Rename a stream inside the recording, in place (a .db: ALTER TABLE; an .mcap: the chunk with its channel
+              record and the summary rewritten into a temp file beside it, then renamed over it). Players reload"
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the new name
+                    required:
+                      - name
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: stream (topic) name
+        /api/recordings/{id}/streams/{stream}:
+          delete:
+            description: Delete a stream and all its messages from the recording, in place (permanent; the page asks first). Players
+              reload
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: stream (topic) name
+        /api/recordings/{id}/streams/{stream}/duplicate:
+          post:
+            description: Copy a stream inside the same recording under a new name (default "<stream>_copy"), in place. Players
+              reload
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the copy's name (default "<stream>_copy")
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+              - name: stream
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: stream (topic) name
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+  - nix-package@1.0.0:
+      packages:
+        aarch64-darwin: packages.aarch64-darwin.dimosApp
+        x86_64-darwin: packages.x86_64-darwin.dimosApp
+        x86_64-linux: packages.x86_64-linux.dimosApp
+        aarch64-linux: packages.aarch64-linux.dimosApp
+      executables:
+        dimos-app-server: bin/dimos-app-server
+      caches:
+        - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
+          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+        - url: https://dimos-desktop.cachix.org
+          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+      prebuilt:
+        aarch64-linux:
+          - packages.aarch64-linux.dimosApp
+          - packages.aarch64-darwin.dimosApp-aarch64-linux
+          - packages.x86_64-linux.dimosApp-aarch64-linux
+        x86_64-linux:
+          - packages.x86_64-linux.dimosApp
+          - packages.x86_64-linux.dimosApp-x86_64-linux
+          - packages.aarch64-darwin.dimosApp-x86_64-linux
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  http-api@1.0.0:
+    path: ../../dimos/standards/http-api-1.0.0.yaml
+    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+  nix-package@1.0.0:
+    path: ../../dimos/standards/nix-package-1.0.0.yaml
+    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc

@@ -1,6 +1,8 @@
 import Ajv2020 from "https://esm.sh/ajv@8.17.1/dist/2020"
+import addFormats from "https://esm.sh/ajv-formats@3.0.1"
 
 const ajv = new Ajv2020({ allErrors: true, strict: false })
+addFormats(ajv)
 const compiled = new Map()
 
 /** @returns {string[]} problems, empty when the value satisfies the schema */

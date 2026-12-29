@@ -1,0 +1,102 @@
+# Orchestrator: converted from dimos.yaml (spec v1.10) by scripts/dimos_yaml_to_program.js
+
+name: dim-orchestrator
+version: 0.1.0
+follows:
+  - desktop-app@1.0.0:
+      title: Orchestrator
+      icon: icon.svg
+      theme: 2
+      serves: static
+      css:
+        - --dimos-desktop--chart--2
+        - --dimos-desktop--chart--3
+        - --dimos-desktop--code--bg
+        - --dimos-desktop--code--comment
+        - --dimos-desktop--code--fg
+        - --dimos-desktop--code--function
+        - --dimos-desktop--code--keyword
+        - --dimos-desktop--code--location
+        - --dimos-desktop--code--number
+        - --dimos-desktop--code--string
+        - --dimos-desktop--effect--blur
+        - --dimos-desktop--effect--radius-lg
+        - --dimos-desktop--effect--radius-md
+        - --dimos-desktop--effect--radius-pill
+        - --dimos-desktop--effect--radius-round
+        - --dimos-desktop--effect--radius-sm
+        - --dimos-desktop--effect--radius-xl
+        - --dimos-desktop--effect--shadow
+        - --dimos-desktop--effect--shadow-lg
+        - --dimos-desktop--font--body
+        - --dimos-desktop--font--display
+        - --dimos-desktop--font--mono
+        - --dimos-desktop--heading--color
+        - --dimos-desktop--heading--weight
+        - --dimos-desktop--icon--primary
+        - --dimos-desktop--icon--secondary
+        - --dimos-desktop--line--danger
+        - --dimos-desktop--line--focus
+        - --dimos-desktop--line--hair
+        - --dimos-desktop--line--normal
+        - --dimos-desktop--line--ok
+        - --dimos-desktop--line--strong
+        - --dimos-desktop--line--warn
+        - --dimos-desktop--mode--dark
+        - --dimos-desktop--overlay--card
+        - --dimos-desktop--primary--bg--input
+        - --dimos-desktop--primary--bg--page
+        - --dimos-desktop--primary--bg--panel
+        - --dimos-desktop--primary--bg--raised
+        - --dimos-desktop--primary--fg--accent
+        - --dimos-desktop--primary--fg--accent-alt
+        - --dimos-desktop--primary--fg--danger
+        - --dimos-desktop--primary--fg--info
+        - --dimos-desktop--primary--fg--muted
+        - --dimos-desktop--primary--fg--normal
+        - --dimos-desktop--primary--fg--ok
+        - --dimos-desktop--primary--fg--warn
+        - --dimos-desktop--solid--bg--hover
+        - --dimos-desktop--solid--fg--normal
+        - --dimos-desktop--state--hover
+        - --dimos-desktop--text--label-case
+        - --dimos-desktop--text--label-track
+        - --dimos-desktop--tint--bg--accent
+        - --dimos-desktop--tint--bg--selected
+        - --dimos-desktop--view--bg
+  - http-client@1.0.0:
+      provider: "@dimos-gateway"
+      endpoints:
+        - GET active/modules
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - GET management/gateways/zenoh
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+      read:
+        - id: state
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos/orchestrator_state/std_msgs.String
+          permission: allow
+      write:
+        - id: state-request
+          messages:
+            - put
+          key_exprs:
+            - dimos/orchestrator_state_request/std_msgs.Bool
+          permission: allow
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1

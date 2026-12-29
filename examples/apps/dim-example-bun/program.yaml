@@ -1,0 +1,68 @@
+# Example (Bun): converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+
+name: dim-example-bun
+version: 0.3.0
+follows:
+  - desktop-app@1.0.0:
+      title: Example (Bun)
+      icon: icon.svg
+      serves:
+        server: dimos-app-server
+      env:
+        DIMOS_APP.socket: the unix socket this server binds (--port stands in outside Desktop)
+        DIMOS_APP.name: the name this app was installed under
+        DIMOS_APP.zenohConnect:
+          required: false
+          description: the zenoh endpoint its own session dials
+        DIMOS_APP.zenohPrefix:
+          required: false
+          description: this app's own subtree of the namespace
+      private:
+        - api/internal/*
+  - http-api@1.0.0:
+      openapi: 3.1.0
+      info:
+        title: Example (Bun)
+        version: 1.0.0
+        description: "Example (Bun): a showcase dimOS app; its Bun server publishes live data over zenoh (zenoh-bun)"
+        x-when: you want to check that the Bun example app's server is alive
+      paths:
+        /api/hello:
+          get:
+            description: 'Who this app is and how its server is doing. Takes nothing; answers JSON: shape ("Bun"), app (its name),
+              bun (the Bun version), uptimeS (seconds its server has been up), zenoh ("connected" or "unavailable"),
+              published (how many stats samples it has published on zenoh) and statsKey (the zenoh key it publishes on)'
+            x-when: you need to know whether the Bun example's server and zenoh are up
+            x-dimos-role: context
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+      read:
+        - id: own-frontend-topics
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos-desktop/*/apps/dim-example-bun/frontend/**
+          permission: allow
+  - nix-package@1.0.0:
+      packages:
+        aarch64-darwin: packages.aarch64-darwin.dimosApp
+        x86_64-darwin: packages.x86_64-darwin.dimosApp
+        x86_64-linux: packages.x86_64-linux.dimosApp
+        aarch64-linux: packages.aarch64-linux.dimosApp
+      executables:
+        dimos-app-server: bin/dimos-app-server
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-api@1.0.0:
+    path: ../../dimos/standards/http-api-1.0.0.yaml
+    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+  nix-package@1.0.0:
+    path: ../../dimos/standards/nix-package-1.0.0.yaml
+    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc

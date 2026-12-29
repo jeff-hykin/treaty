@@ -1,0 +1,657 @@
+# World Builder: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+
+name: dim-world-builder
+version: 0.6.0
+follows:
+  - desktop-app@1.0.0:
+      title: World Builder
+      icon: icon.svg
+      theme: 2
+      serves:
+        server: dimos-app-server
+      env:
+        DIMOS_APP.socket: the unix socket this server binds
+        DIMOS_APP.name: names this install in its own links
+        DIMOS_APP.dataDir: its own folder, for the worlds it keeps
+        DIMOS_APP.desktopUrl: Desktop's loopback origin, which its own API is reached through
+      private:
+        - api/internal/*
+        - files/*
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - POST /ui/apps/{pkg}/frontend/{topic}: tells World Builder's open pages a world changed, opened or should reload
+        - POST /ui/apps/{pkg}/open: opens a world in the user's World Builder window (POST api/open with show)
+        - GET /management/gateways/zenoh: dimos-react's zenoh client finds the zenoh-gateway and this app's namespace
+  - http-api@1.0.0:
+      openapi: 3.1.0
+      info:
+        title: World Builder
+        version: 1.0.0
+        description: "World Builder: makes 3D worlds (rooms, floors, stairs, hills, furniture, moving obstacles) for simulated
+          robots and exports them for dimos sim2"
+        x-when: you need to build a 3D world for a simulated robot or export one to dimos sim2
+      paths:
+        /api/export:
+          post:
+            description: 'Write a world as USD, the scene sim2 loads: format "dir" (default) writes <parentDir>/<name>/scene.usda
+              plus every layer, mesh and texture it uses (relative paths); format "usdz" writes one package
+              <parentDir>/<name>.usdz. Spawn points are DimosSpawnAPI prims under <name>/spawns (sim2: Environment(path,
+              "<name>/spawns/<spawn>")). Returns { path, name, format, files, unresolved } and the clip report: warnings
+              (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name, kind, structure }),
+              depth_m, at [x,y,z], message }]), problems and expected (counts)'
+            x-when: you want a world as a USD scene to run in the sim (sim2) or open in another USD tool
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      project:
+                        type: object
+                        description: the world (dim-world-builder.project.v1); or give name
+                      name:
+                        type: string
+                        description: the name of a saved world to export instead of a project
+                      parentDir:
+                        type: string
+                        description: the folder to write into (default ~/dimos_worlds)
+                      format:
+                        type: string
+                        description: '"dir" (a folder of USD files, default) or "usdz" (one package)'
+        /api/import-usd:
+          post:
+            description: "Bring a USD file (.usda, .usdc, .usdz, .usd) into a saved world: the file and everything it references are
+              copied into World Builder's data, and each top prim under its default prim (looking inside Scopes) becomes
+              an item of kind \"usd\" that can be moved or removed; its materials and physics stay the file's. Waits for
+              the import (a big scene takes tens of seconds). Returns { import, added: [item id], items } and the clip
+              report"
+            x-when: you want to add someone's USD scene or model (a room, furniture) to a world
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the saved world to add it to
+                      path:
+                        type: string
+                        description: the USD file on this machine (~ allowed)
+        /api/gaps:
+          post:
+            description: "Structure that almost meets: pairs of walls, floors, rooms, columns or stairs whose collision shapes come
+              within maxGap of each other without touching (an unjoined corner, a sliver between a wall and the floor).
+              maxGap defaults to the narrowest spawn point's volume width, the opening no robot here fits through.
+              Returns { maxGap_m, gaps: [{ a, b ({ key, name, kind }), gap_m, at [x,y,z] }], warnings }"
+            x-when: you want to make sure a world's walls are joined, with no slits between pieces of structure
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: a saved world's name
+                      project:
+                        type: object
+                        description: a world as JSON, instead of a name
+                      maxGap:
+                        type: number
+                        description: the widest gap to report, meters (default the narrowest spawn volume)
+        /api/convert:
+          post:
+            description: "Cook a mesh file on this machine (.glb, .gltf or .obj) into an asset: turned Z up and onto the floor,
+              split by color, convex collision hulls (CoACD), and medium and low detail levels. Waits for it (a big
+              model takes a minute). Returns { asset } (its id, size, hulls, levels) to place with POST
+              /api/project/items (kind mesh, params { source: import, asset })"
+            x-when: you want to bring a 3D model file into World Builder as an asset
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                        description: the mesh file (~ allowed)
+                      name:
+                        type: string
+                        description: the asset's name (default the file's)
+                      height:
+                        type: number
+                        description: scale it to this height in meters (default as authored)
+        /api/bake:
+          post:
+            description: Make an imported asset's detail levels again (visual_medium.glb with a quarter of the triangles,
+              visual_low.glb with a sixteenth, textures shrunk alike), each with its error in meters. Returns { levels }
+            x-when: an asset's visual.glb changed and its lower detail levels need remaking
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      asset:
+                        type: string
+                        description: the imported asset's id (GET /api/library lists them)
+        /api/save-as:
+          post:
+            description: "Save a saved world to a USD file anywhere: a .usda (its layers, meshes and textures written beside it) or
+              a .usdz; a folder gets <name>.usda in it. Later saves of the world (from the page or the API) keep writing
+              there. Refuses to write over a USD file World Builder didn't write. Returns { saved: path }"
+            x-when: you want a world saved as a USD file at a place of your choosing, kept up to date
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the saved world's name
+                      path:
+                        type: string
+                        description: a .usda or .usdz path, or a folder (~ allowed)
+        /api/library:
+          get:
+            description: Every placeable 3D asset (built-in library and cooked imports) as a JSON list, each with its id, size and
+              collision pieces
+            x-when: you need the ids and sizes of the assets you can place in a world
+            x-dimos-role: context
+        /api/projects:
+          get:
+            summary: "The names of the saved worlds, as { projects: [name] }"
+            x-when: you need to know which worlds are saved
+            x-dimos-role: context
+        /api/open:
+          post:
+            description: 'Open a world in World Builder for the user: Desktop opens (or switches to) World Builder showing it, and
+              any World Builder page already open switches to it. Give the name of a saved world, a path on this machine
+              (a USD file: .usda, .usdc, .usdz or .usd; a folder holding scene.usda; or an older World Builder .json,
+              converted), or a project as JSON. A USD world World Builder wrote keeps saving back to its file; any other
+              USD file opens as a copy whose top prims are items (kind "usd") and whose DimosSpawnAPI prims are spawn
+              points. Returns { opened, items, savesTo?, shown, note? }; shown is false when no Desktop window is open
+              (note says why)'
+            x-when: you want to show the user a world, or open a world file for them to edit
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: a saved world's name (GET /api/projects lists them)
+                      path:
+                        type: string
+                        description: a USD file or a folder holding scene.usda on this machine (~ allowed)
+                      project:
+                        type: object
+                        description: a dim-world-builder.project.v1 project
+                      show:
+                        type: boolean
+                        description: open World Builder in front of the user (default true); false only switches pages already open
+        /api/project:
+          get:
+            description: A saved world's project (rooms, stairs, items, floors, movers, nav test) as JSON; 404 if there is no such
+              world
+            x-when: you need to read the full contents of a saved world
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: the world's name
+          post:
+            description: "Save (create or replace) a world project under its name (snake_cased); open pages showing it update live
+              (a page with unsaved edits merges its own edits in). Returns { saved: name, items: count } and the clip
+              report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name, kind,
+              structure }), depth_m, at [x,y,z], message }]), problems and expected (counts); 400 if the project is not
+              dim-world-builder.project.v1"
+            x-when: you want to save a whole world you built or edited yourself
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      project:
+                        type: object
+                        description: the world (dim-world-builder.project.v1)
+        /api/project/items:
+          post:
+            description: "Add items to a saved world. Each item: kind (primitive|mesh|room|stairs|hill|hole|apriltag|light|image),
+              params, and optionally name, floor (default the active floor), position [x,y,z], rotation [x,y,z,w],
+              scale, mover, notes (free-text comments shown in the item's panel). Open pages show the new items live. An
+              image item is a reference photo, visual only (never collides, not exported, not in the clip check): params
+              { src (from POST /api/images), width, height (meters), opacity? (0-1, default 1), doubleSided? (default
+              true) }; the picture lies in the item's local y-z plane centered on position (its center, not its base),
+              facing local +x, with +y its right and +z its top as seen from in front. Returns { added: [item id],
+              items: count } and the clip report: warnings (one PROBLEM line each), clips (the problems: [{ severity, a,
+              b ({ id, key, name, kind, structure }), depth_m, at [x,y,z], message }]), problems and expected (counts)"
+            x-when: you want to add objects, rooms, stairs or obstacles to a saved world
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      items:
+                        type: array
+                        description: the items to add
+          patch:
+            description: "Change items of a saved world in place. Each entry names an item by id (or key) and gives the fields to
+              change: name, key, floor, position [x,y,z], rotation [x,y,z,w], scale, mover, notes, and params (merged
+              into the item's params, so { params: { width: 2 } } changes only the width). Open pages show it live.
+              Returns { updated: count, missing: [ids not found], items: count } and the clip report: warnings (one
+              PROBLEM line each), clips (the problems: [{ severity, a, b ({ id, key, name, kind, structure }), depth_m,
+              at [x,y,z], message }]), problems and expected (counts)"
+            x-when: you want to move, resize, rename, retune or annotate items already in a world
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      items:
+                        type: array
+                        description: "[{ id (or key), ...fields to change }]"
+          delete:
+            description: "Remove items from a saved world by id (or key). Open pages show it live. Returns { removed: count, items:
+              count left }"
+            x-when: you want to remove items from a world
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      ids:
+                        type: array
+                        description: item ids or keys
+        /api/project/history:
+          get:
+            description: "A saved world's last 50 saved versions, newest first, as { name, versions: [{ version, at (ISO time),
+              source (api: an agent's change; page: the user's edits; undo; before: the world as it was before its
+              history began), items: count }] }. The newest is the world as saved now"
+            x-when: you need to see how a world changed, or pick a version to go back to
+            x-dimos-role: context
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: the world's name
+        /api/project/undo:
+          post:
+            description: "Put a saved world back the way it was: to the version before the newest (undoing the last change, whoever
+              made it), or to a given version from GET /api/project/history. The restore is itself a new version, so
+              undoing twice in a row redoes. Open pages show it live. Returns { restored: version, at, items: count };
+              404 when there is nothing to go back to"
+            x-when: you want to revert a change to a world (yours or the user's)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      version:
+                        type: string
+                        description: a version from GET /api/project/history (default the one before the newest)
+        /api/camera:
+          get:
+            description: Where the user is looking in World Builder (the page whose view moved last), as { world, position [x,y,z],
+              target [x,y,z] (the point it orbits and looks at), fov (vertical degrees), updatedAt }, in world meters (z
+              up); 404 until a page has reported one
+            x-when: you need to know what part of the world the user is looking at
+            x-dimos-role: context
+          post:
+            description: "Move the view of the World Builder pages in front of the user: glide to position looking at target (either
+              may be left out to keep the current one), or frame an item (item_id: its id or key). Returns { sent }
+              (false when Desktop could not be reached)"
+            x-when: you want to show the user something in the world they have open
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      position:
+                        type: array
+                        description: the camera's position [x,y,z], meters
+                      target:
+                        type: array
+                        description: the point to look at [x,y,z], meters
+                      fov:
+                        type: number
+                        description: vertical field of view, degrees (optional)
+                      item_id:
+                        type: string
+                        description: an item's id or key to frame instead of position/target
+        /api/highlight:
+          post:
+            description: Make items blink in every open World Builder page for a few seconds, to point them out to the user ("this
+              one?"). Returns { sent } (false when Desktop could not be reached)
+            x-when: you want to point at items in the world the user has open
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      ids:
+                        type: array
+                        description: item ids or keys
+                      seconds:
+                        type: number
+                        description: how long they blink (default 3, at most 30)
+        /api/pages/reload:
+          post:
+            description: Reload every open World Builder page (a full page reload, e.g. to pick up a new build of the app), or only
+              the pages showing one world. A page saves its unsaved edits first; a page whose edits could not be saved
+              (it shows the user a notice) is left alone. Returns { sent } (false when Desktop could not be reached)
+            x-when: you want open World Builder pages to reload, after updating the app or when one looks stale
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      world:
+                        type: string
+                        description: only the pages showing this world (default every page)
+        /api/selection:
+          get:
+            description: "The items the user has selected in World Builder (the page they used most recently), as { world (the open
+              world's saved name, or null), items: [{ id, key, name, kind, floor, position [x,y,z] (meters, z above its
+              floor), rotation [x,y,z,w], scale, params, notes }], updatedAt }; items is [] when nothing is selected.
+              Items are as the page has them, unsaved edits included"
+            x-when: the user refers to "this", "the selected item" or "what I picked" in World Builder
+            x-dimos-role: context
+        /api/images:
+          post:
+            description: Store a photo (the raw JPEG or PNG bytes as the request body) for an image item. Returns { id, src }; put
+              src in an image item's params (POST /api/project/items with kind image) to place the photo in a world as a
+              flat, visual-only plane. 415 if the body is not a JPEG or PNG
+            x-when: you want to place a real photo in a world to compare objects against
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: a short name for the photo, used in its id (optional)
+            requestBody:
+              content:
+                image/jpeg:
+                  schema:
+                    type: string
+                    format: binary
+                image/png:
+                  schema:
+                    type: string
+                    format: binary
+        /api/generate:
+          post:
+            description: "Generate and save a world (playground is a big two-floor test scene; test_course, clutter_yard, empty).
+              Returns { saved: name, items: count } and the clip report: warnings (one PROBLEM line each), clips (the
+              problems: [{ severity, a, b ({ id, key, name, kind, structure }), depth_m, at [x,y,z], message }]),
+              problems and expected (counts)"
+            x-when: you want a ready-made test world to start from
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      kind:
+                        type: string
+                        description: playground | test_course | clutter_yard | empty
+                      name:
+                        type: string
+                        description: the new world's name (optional)
+                      seed:
+                        type: number
+                        description: for playground (optional)
+        /api/splines/build:
+          post:
+            description: "Build a spline network (roads with their lanes, paint, gutter or lip curbs, parking and bike lanes;
+              sidewalks as their own network, joined to a road's curb back; junctions and plazas made from their arms)
+              into one welded mesh per detail level. Body { splines (the network spec: paths with control points, kind,
+              profile and width profiles; nodes; joins; attach), levels?, log? }. Returns { levels: { <level>: { meshes:
+              [{ look, positions, uvs, ids, triangles, overlay }], triangles, vertices, open_edges } }, materials, log }
+              (cooker/README_spline_builder.md)"
+            x-when: you need the meshes of a world's roads and sidewalks, or to check that they join without seams
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      splines:
+                        type: object
+                        description: the network spec (a project's splines)
+                      levels:
+                        type: array
+                        description: low | medium | high (default all)
+                      log:
+                        type: boolean
+                        description: include the build's step log (default true)
+        /api/splines/check:
+          post:
+            description: "A spline network's cracks and T-junctions per detail level: { <level>: { open_edges, triangles } }; 0 open
+              edges is right"
+            x-when: you changed a world's roads or sidewalks and want to know they still join without seams
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      splines:
+                        type: object
+                        description: the network spec
+        /api/splines/usd:
+          post:
+            description: "Write a spline network alone as USD (a lod variant set, one mesh per look, materials bound) to path.
+              Returns { out, levels: { <level>: triangles } }. A world's own network is written into its USD by every
+              save and export"
+            x-when: you need a network's roads and sidewalks as a USD file of their own
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      splines:
+                        type: object
+                        description: the network spec
+                      path:
+                        type: string
+                        description: the .usda to write (absolute)
+        /api/check:
+          post:
+            description: 'Which items clip into each other: MuJoCo checks every pair of collision shapes (floors, hills and image
+              items excluded), and each clip is classified. "expected": structure meeting structure (walls, floors,
+              columns, doors, windows, lintels, sills, stairs, rooms, holes, or any item with structure: true; else
+              judged by kind and name), or a thing standing against structure by 5 cm or less. "problem": furniture or
+              objects passing into each other, or more than 5 cm into structure. Returns { clips: [{ severity
+              (problem|expected), a, b ({ id, key, name, kind, structure }), depth_m, at [x,y,z], message }] (problems
+              first), problems, expected (counts), warnings (one "PROBLEM: ..." line per problem) }'
+            x-when: you need to know whether items in a world overlap
+            x-dimos-role: context
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: a saved world's name
+                      project:
+                        type: object
+                        description: a world (dim-world-builder.project.v1) instead of a saved one
+                      tolerance:
+                        type: number
+                        description: meters of overlap to ignore (default 0.02)
+        /api/project/clips:
+          get:
+            description: "The classified clips of a saved world (as POST /api/check: { name, clips (problems first, then expected),
+              problems, expected, warnings }). Fix the problems; expected ones (walls meeting walls, furniture against a
+              wall) are fine. Mark an item that is part of the building with structure: true (PATCH /api/project/items)
+              when its name doesn't say so"
+            x-when: you need to know what in a world is clipping and whether it matters
+            x-dimos-role: context
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: the world's name
+              - name: tolerance
+                in: query
+                schema:
+                  type: number
+                description: meters of overlap to ignore (default 0.02)
+        /api/views:
+          get:
+            description: "A saved world's remembered camera views as { views: [{ key, name, eye, target, fov }] }; each is a USD
+              Camera prim named by its key in the export (<name>/Views/<key>)"
+            x-when: you need the camera views remembered for a saved world
+            x-dimos-role: context
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: the world's name
+          post:
+            description: "Remember a camera view in a saved world (its key comes from the view's name; the same key replaces it).
+              Returns { saved: key, views: count }"
+            x-when: you want to remember a camera angle on a saved world
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      view:
+                        type: object
+                        description: "{ name, eye: [x,y,z], target: [x,y,z], fov (vertical degrees, default 50) }"
+        /api/views/remove:
+          post:
+            summary: "Forget a remembered view of a saved world. Returns { removed: count }"
+            x-when: you want to forget a remembered camera view
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        description: the world's name
+                      view:
+                        type: string
+                        description: the view's key
+        /api/views/image:
+          get:
+            summary: A PNG of the world (its USD scene, rendered by MuJoCo) seen from a remembered view
+            x-when: you want to see what a world looks like from a remembered view
+            x-dimos-role: view
+            parameters:
+              - name: name
+                in: query
+                schema:
+                  type: string
+                description: the world's name
+              - name: view
+                in: query
+                schema:
+                  type: string
+                description: the view's key
+              - name: width
+                in: query
+                schema:
+                  type: number
+                description: pixels (default 960, at most 1920)
+              - name: height
+                in: query
+                schema:
+                  type: number
+                description: pixels (default 540, at most 1920)
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+      read:
+        - id: live-world
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos/**/tf2_msgs.TFMessage
+            - dimos/**/sensor_msgs.PointCloud2
+            - dimos/**/geometry_msgs.PoseStamped
+            - dimos/**/sensor_msgs.JointState
+          permission: allow
+        - id: rust-render
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos/world_builder/render/*/sensor_msgs.Image
+          permission: allow
+        - id: own-events
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos-desktop/*/apps/dim-world-builder/frontend/**
+          permission: allow
+  - nix-package@1.0.0:
+      packages:
+        aarch64-darwin: packages.aarch64-darwin.dimosApp
+        x86_64-darwin: packages.x86_64-darwin.dimosApp
+        x86_64-linux: packages.x86_64-linux.dimosApp
+        aarch64-linux: packages.aarch64-linux.dimosApp
+      executables:
+        dimos-app-server: bin/dimos-app-server
+      caches:
+        - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
+          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+        - url: https://dimos-desktop.cachix.org
+          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  http-api@1.0.0:
+    path: ../../dimos/standards/http-api-1.0.0.yaml
+    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+  nix-package@1.0.0:
+    path: ../../dimos/standards/nix-package-1.0.0.yaml
+    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc

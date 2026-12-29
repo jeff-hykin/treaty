@@ -14,7 +14,8 @@ documentation: |
   - dev: how to serve it live while editing: command (listens on 127.0.0.1:$PORT, serves under $DIMOS_DEV_BASE),
     watch (paths whose edits start it).
   - connects: outside origins the pages fetch or open websockets to.
-  - css: theme variables the pages read beyond the standard set, each with what it's for.
+  - css: theme variables the pages read (dimos.yaml's frontend.css and uses."@css"), each with what it's for, or a
+    plain list.
   - env: what the app needs of DIMOS_APP, by field: a reason, or {required, schema, description}.
   - private: paths of the app's own API only its own pages call (a trailing * = a subtree).
 schema:
@@ -41,7 +42,10 @@ schema:
         command: { type: string }
         watch: { type: array, items: { type: string } }
     connects: { type: array, items: { type: string } }
-    css: { type: object, additionalProperties: { type: string } }
+    css:
+      oneOf:
+        - { type: object, additionalProperties: { type: string } }
+        - { type: array, items: { type: string } }
     env:
       type: object
       propertyNames: { pattern: "^DIMOS_APP(\\.[A-Za-z0-9_]+)+$" }

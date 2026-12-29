@@ -1,0 +1,49 @@
+# Office: converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+
+name: dim-office
+version: 0.4.0
+follows:
+  - desktop-app@1.0.0:
+      title: Office
+      icon: icon.svg
+      serves: static
+  - http-client@1.0.0:
+      provider: "@dimos-gateway"
+      endpoints:
+        - GET /active
+        - GET /catalog/blueprints/{name}
+        - GET /msgs.js
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - GET /management/gateways/zenoh
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: deny
+      read:
+        - id: odom-and-camera
+          messages:
+            - declare_subscriber
+            - put
+          key_exprs:
+            - dimos/**/geometry_msgs.PoseStamped
+            - dimos/**/sensor_msgs.Image
+          permission: allow
+      write:
+        - id: goals-and-drive
+          messages:
+            - put
+          key_exprs:
+            - dimos/**/geometry_msgs.PoseStamped
+            - dimos/**/geometry_msgs.Twist
+          permission: allow
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1

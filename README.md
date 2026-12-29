@@ -4,7 +4,7 @@ A program file (`program.yaml`) says what a program promises and what it needs: 
 and the exact encoding of every piece of data it reads or writes.
 
 - [specification.md](specification.md): the program file, standards and encodings
-- `main/main.js`: checks a program file (`deno run -A main/main.js check examples/box-filter/program.yaml`), or data against one of its encodings (`main.js data`)
+- `main/main.js`: checks a program file (`deno run -A main/main.js check examples/modules/box-filter/program.yaml`), or data against one of its encodings (`main.js data`)
 - `main/encodings/`: the built-in encodings (json, yaml, toml, xml, cbor, cddl, json-schema, lcm, protobuf, kaitai, idl, ...)
 - `standards/`: what a standard definition must contain
 - `encodings/`: what an encoding definition must contain

@@ -1,0 +1,949 @@
+# Controller: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+
+name: dim-controller
+version: 0.4.56
+follows:
+  - desktop-app@1.0.0:
+      title: Controller
+      icon: icon.svg
+      theme: 2
+      serves:
+        server: dimos-app-server
+      env:
+        DIMOS_APP.socket: the unix socket this server binds
+        DIMOS_APP.name: names this install in its links
+        DIMOS_APP.dataDir: its own folder, for the saved poses
+        DIMOS_APP.desktopUrl: Desktop's loopback origin, which the gateway is asked through
+        DIMOS_APP.zenohConnect:
+          required: false
+          description: the zenoh endpoint its own session dials
+        DIMOS_APP.zenohPrefix:
+          required: false
+          description: this app's subtree; its pages hear <prefix>/frontend/<topic>
+        DIMOS_APP.recordingsDir:
+          required: false
+          description: where recordings go when the gateway can't say
+      private:
+        - api/pages/*
+        - api/captures/*
+        - api/drive/*
+        - api/recorder/*
+        - api/settings/*
+        - api/annotations/*
+        - api/topics/*
+        - api/events/*
+  - http-client@1.0.0:
+      provider: "@dimos-gateway"
+      endpoints:
+        - GET /active: what's running and its log dir (for recordings), for the drive topic picker
+        - GET /catalog/blueprints/{name}: the running blueprint's Twist inputs, for the drive topic picker
+        - GET /info: the running blueprint's Twist inputs, for the drive topic picker
+        - GET /catalog/robots: robots.json's robot types, for the auto robot type
+        - GET /history/recordings: where recordings live, since the gateway is the authority on the folder (DIMOS_APP's
+            recordingsDir when it can't say)
+        - GET /history/{runId}/logs: the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
+        - GET /active/modules: the running modules' RPCs, whose no-argument ones are action bar buttons
+        - POST /active/modules/{id}/rpcs/{name}: calls a module's RPC when its action bar button is clicked
+        - GET /msgs.js: dimos's message codec, for the planner's RPCs (dim-app's app.call)
+  - http-client@1.0.0:
+      provider: "@desktop-gateway"
+      endpoints:
+        - GET /recordings: lists the recordings in Desktop's shared folder, for the recorder panel
+        - GET /ui/events: Desktop's events as server-sent events, which dim-app follows when the zenoh-gateway isn't reachable
+        - GET /recordings/{id}/file: downloads a recording from Desktop's shared folder, for the recorder panel
+        - DELETE /recordings/{id}: deletes a recording from Desktop's shared folder, for the recorder panel
+        - GET /settings: Desktop's default robot (ui.default_robot), for the auto robot type
+        - GET /info/apps: dim-app's appInstalled (listApps), whether Recordings is there to point at
+        - POST /ui/notifications: dim-app's notify (battery low)
+        - GET /info/apps/{pkg}/icon: the app's icon on its notifications (battery low)
+        - GET /management/gateways/zenoh: dim-app's getZenoh, where the zenoh-gateway and this app's namespace are
+        - POST /ui/apps/{pkg}/frontend/{topic}: the backend's page events when it can't open its own zenoh session (Desktop's relay)
+        - POST /ui/narration: the 3D view's one-time "Try right-click" tip
+        - POST /ui/steam/open: on a Steam Deck opened outside Steam (the backend's api/host says so), the banner offering to open
+            dimOS in Steam
+  - http-api@1.0.0:
+      openapi: 3.1.0
+      info:
+        title: Controller
+        version: 2.1.0
+        description: "Controller: drive the running robot (keyboard / sticks, velocity commands, stop) while watching its live
+          3D view (point clouds, costmap, pose, planned path, TF) and cameras; recording to mcap, named locations, live
+          3D annotations (boxes with labels every open page shows), and the view's settings (layers, styles, fixed
+          frame, follow). Coordinates are meters in the world frame, +z up. GET api/status is the overview; GET api/view
+          what the user sees."
+        x-when: you need to drive a robot, watch it live in 3D, or record it
+      paths:
+        /api/status:
+          get:
+            description: "The overview: whether it's recording (seconds, size, path, topics, log lines), the view settings (robot
+              type, fixed frame, follow), layers turned on or off, driving (the command being sent, speeds and topic),
+              annotations, and how many pages are open. Returns {recording, recordingKeys, view, layersEnabled,
+              rendering, drive, armed (always true), driving (the command being sent, or null), annotations, pages}."
+            x-when: "you want an overview: recording, driving, view, boxes"
+            x-dimos-role: context
+        /api/view:
+          get:
+            description: "What the user sees: the rendered 3D view (with annotation labels) as an image, the 3D camera's pose and
+              intrinsics, the latest robot camera image (with a pixel grid) and its CameraInfo and pose, the robot's
+              pose, the annotations, and the fixed frame. 503 if no page is open to render it."
+            x-when: you need to see what the user sees, or where the robot is
+            x-dimos-role: view
+        /api/camera:
+          post:
+            description: "Move the 3D camera in every open page: action=recenter (follow the robot again, or reframe it if already
+              following), topDown (straight down over the robot), or lookAt (target [x, y, z], optional distance; stops
+              following). Returns {ok, pages} (how many pages got it); 400 for an unknown action or lookAt without a
+              target."
+            x-when: you want to point the user's 3D view at the robot or a place
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      action:
+                        description: recenter | topDown | lookAt
+                        type: string
+                      distance:
+                        description: "lookAt: meters from the target"
+                        type: number
+                      target:
+                        description: "lookAt: the point, world frame"
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                    required:
+                      - action
+                    type: object
+        /api/settings:
+          get:
+            description: "Every page setting by key: lv.view {profile (the robot type picked: dog, humanoid, wheeled, arm, drone;
+              \"\" = auto), robot (the type in use, written by the page), fixedFrame (\"\" = auto), follow, followFrame
+              (the TF frame the camera follows; \"\" = the robot's), showStats, robotModel, camerasIn3d (every camera
+              drawn in the 3D view), viewCube (the 3D view's view cube)}; lv.arm {linear, angular, jointSpeed} (arm jog
+              speeds); lv.gamepad {deadZone, invertY}; lv.rendering.v2 {pointStyle, cubeShade}; lv.layers.enabled
+              {<topic key>: on/off}; lv.layer.<type>.<topic key> (that layer's style: colors, sizes, ...);
+              lv.drive.<robot type> {linear, angular, vertical, topics: [] = auto, else the output topics, one per
+              entry, \"/name\" or \"/name TwistStamped\"}; lv.joy {enabled} (the raw gamepad, drive keys and thumb
+              sticks as sensor_msgs/Joy on /joystick, default on); lv.record.topics {<topic key>: record or not (default
+              on)}; lv.record.options {recordNew, compression, image_format, directory (\"\" = default), logs, rates
+              {<topic key>: max messages/s}}; lv.cameras (the camera panels). Returns an object of setting key -> its
+              value."
+            x-when: you need the current value of a view, drive or recorder setting
+          patch:
+            description: "Change a page setting (merged into the key's object; a null field is removed); every open page applies it
+              at once. E.g. {key: \"lv.layers.enabled\", value: {\"dimos/lidar/sensor_msgs.PointCloud2\": false}} hides
+              a layer; {key: \"lv.view\", value: {follow: false}}. Keys: see GET api/settings. Returns {key, value} (the
+              key's whole value after the merge); 400 for an unknown key or a value that isn't an object."
+            x-when: you want to change layers, the view, drive speeds or topics
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      key:
+                        description: e.g. lv.view, lv.layers.enabled, lv.layer.pointcloud.<topic key>
+                        type: string
+                      value:
+                        description: the fields to set
+                        type: object
+                    required:
+                      - key
+                      - value
+                    type: object
+        /api/recorder:
+          get:
+            description: "The recorder: whether it's recording (messages, bytes, dropped, skipped by a max rate, seconds, path), the
+              keys and log dirs being recorded, the files in the recordings folder, the folder (and the default one, and
+              Desktop's shared recordings folder) and its options (lv.record.options). Returns {recording {active, path,
+              messages, bytes, dropped, skipped, seconds}, keys, logs {dirs, lines}, files [{name, path, bytes,
+              seconds_old}], settings, directory, default_directory, recordings_root, options}."
+            x-when: you want to know if it's recording, or list the recordings
+        /api/recorder/start:
+          post:
+            description: "Start recording to mcap. Without keys: every topic on the bus except the ones turned off in the recorder
+              (lv.record.topics), and topics that appear later join (unless recordNew is off); the running dimos's jsonl
+              logs go in too (unless logs is off). Each stream is kept to its max rate (rates). Returns the recording
+              status {active, path, messages, bytes, dropped, skipped, seconds}; 409 with the reason if it can't start
+              (e.g. already recording), 503 if the bus can't be reached."
+            x-when: you need to start recording the robot's data to an mcap file
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      keys:
+                        description: "dimos keys to record (dimos/<topic>/<pkg.Type>); default: as above"
+                        items:
+                          type: string
+                        type: array
+                      name:
+                        description: file name (default controller_<time>.mcap)
+                        type: string
+                    type: object
+        /api/recorder/stop:
+          post:
+            description: Stop the recording and close the file (it shows in Desktop's recordings), once the files it asked for (the
+              robot's meshes, a sim's world) are in it or given up on. Returns the final status {active, path, messages,
+              bytes, dropped, skipped, seconds}; 409 if not recording.
+            x-when: you want to stop and save the running recording
+        /api/recorder/add:
+          post:
+            description: Add keys to the running recording. Returns {added} (how many of the keys were new); 409 if not recording.
+            x-when: you want more topics in the recording that's already running
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      keys:
+                        description: dimos keys to add (dimos/<topic>/<pkg.Type>)
+                        items:
+                          type: string
+                        type: array
+                    required:
+                      - keys
+                    type: object
+        /api/recorder/logs:
+          post:
+            description: Add dimos log dirs to the running recording (each run's log dir, or logs roots whose run dirs are
+              followed). Returns {dirs} (the log dirs now recorded); 409 if not recording.
+            x-when: you want dimos logs added to the running recording
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      log_dirs:
+                        description: a run's log dir each; its jsonl logs are tailed into the recording
+                        items:
+                          type: string
+                        type: array
+                      log_roots:
+                        description: logs roots; each run dir in them is followed
+                        items:
+                          type: string
+                        type: array
+                    type: object
+        /api/recorder/settings:
+          put:
+            description: "Recording options, saved (lv.record.options): image_format (raw | png | jpegxl | webp | jpeg), compression
+              (none | lz4 | zstd) and directory (\"\" = the default) not while recording; recordNew, logs and rates (a
+              stream's max messages per second, 0 = every message) any time. Only the fields given change. Returns the
+              recorder status (as GET api/recorder); 409 for a format or folder change while recording, 400 for a bad
+              value."
+            x-when: you want to change the recording format, folder or topic rates
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      compression:
+                        description: none | lz4 | zstd
+                        type: string
+                      directory:
+                        description: where recordings go; "" = the default (Desktop's shared recordings folder)
+                        type: string
+                      image_format:
+                        description: raw | png | jpegxl | webp | jpeg
+                        type: string
+                      logs:
+                        description: record the running dimos's jsonl logs
+                        type: boolean
+                      rates:
+                        description: topic key -> max messages per second (0 or null = every message)
+                        type: object
+                      recordNew:
+                        description: topics that appear mid-recording join it
+                        type: boolean
+                    type: object
+        /api/recorder/streams:
+          get:
+            description: "Each stream on the bus, biggest first: key, topic, type, bytesPerSecond and messagesPerSecond (measured
+              live; the meter listens while this is asked for and stops 15 s after), whether it's recorded, and its
+              maxRate. Returns {streams [...], seconds} (seconds = how long the meter has listened)."
+            x-when: you need to know which topics are on the bus and how heavy they are
+        /api/recorder/files/{name}:
+          delete:
+            description: Delete a recording from the recordings folder (not the running one). Returns {ok, removed}; 409 if it is
+              the running recording, 404 if there is no such file.
+            x-when: you want to delete a finished recording
+            parameters:
+              - name: name
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the file name, as GET api/recorder lists it under files
+          get:
+            description: Download a recording from the recordings folder. Returns the file's bytes (application/octet-stream, as an
+              attachment); 404 if there is no such file.
+            x-when: you want to download a finished recording
+            parameters:
+              - name: name
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the file name, as GET api/recorder lists it under files
+        /api/annotations:
+          delete:
+            summary: Remove every annotation. Returns {removed} (how many were removed).
+            x-when: you want to clear every 3D box from the view
+          get:
+            summary: The live annotations (id, label, center, size, yaw, frame, note). Returns {annotations [...]}.
+            x-when: you want the labeled 3D boxes shown in the view
+          post:
+            description: Add a live 3D box annotation with a label; every open page shows it immediately. Returns the annotation as
+              stored (with its id); 400 for a bad field.
+            x-when: you want to mark something in the 3D view with a labeled box
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      center:
+                        description: box center [x, y, z], meters in frame
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      color:
+                        description: CSS color
+                        type: string
+                      frame:
+                        description: TF frame of center (default world)
+                        type: string
+                      id:
+                        description: optional id (default box-<n>); use it to update or delete
+                        type: string
+                      label:
+                        description: shown above the box
+                        type: string
+                      note:
+                        description: a second line under the label, e.g. "1.76 m tall"
+                        type: string
+                      size:
+                        description: full extents [dx, dy, dz], meters
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      yaw:
+                        description: radians about +z (default 0)
+                        type: number
+                    type: object
+        /api/annotations/{id}:
+          delete:
+            summary: Remove an annotation by id. Returns {ok, removed}; 404 if there is no such id.
+            x-when: you want to remove one 3D box from the view
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the annotation's id, from GET api/annotations
+          patch:
+            description: "Change an annotation: label, note, center, size, yaw, color, or newId (to rename it). Only the fields
+              given change. Returns the updated annotation; 404 if there is no such id."
+            x-when: you want to move, resize, relabel or rename a 3D box
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the annotation's id (in the path), from GET api/annotations
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      center:
+                        description: new center
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      color:
+                        description: CSS color
+                        type: string
+                      label:
+                        description: new text shown above the box
+                        type: string
+                      newId:
+                        description: rename to this id
+                        type: string
+                      note:
+                        description: new second line under the label
+                        type: string
+                      size:
+                        description: new size
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      yaw:
+                        description: new rotation, radians about +z
+                        type: number
+                    type: object
+        /api/locate:
+          post:
+            description: "Find an object in 3D from a box around it in the robot camera image (pixel coordinates of the image GET
+              api/view returns): uses the lidar points inside that box (else where the box's bottom meets the floor) and
+              returns its 3D box and height. add=true also adds it as an annotation. Returns {method (lidar, or floor
+              contact), points, depth, height (meters; null if a floor-contact box is cut off at the image top), ground,
+              box {center, size, yaw, frame}, note}, or with add=true {located, annotation}; 400 for a bad bbox, 422
+              with the reason if it can't (no page open, no CameraInfo, no TF, ...)."
+            x-when: you need an object's 3D position or height from the camera image
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      add:
+                        description: also add the found box as an annotation
+                        type: boolean
+                      bbox:
+                        description: "[x1, y1, x2, y2] pixels in the camera image"
+                        items:
+                          type: number
+                        maxItems: 4
+                        minItems: 4
+                        type: array
+                      id:
+                        description: "with add=true: the annotation's id (default box-<n>)"
+                        type: string
+                      label:
+                        description: "with add=true: the annotation's label"
+                        type: string
+                    required:
+                      - bbox
+                    type: object
+        /api/drive/arm:
+          post:
+            description: "No-op, kept for older callers: driving needs no arming (always armed). Use api/drive/stop to stop. Returns
+              {armed: true, note}."
+            x-when: an older script arms driving first (never needed now)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      armed:
+                        description: ignored
+                        type: boolean
+                      source:
+                        description: ignored
+                        type: string
+                    type: object
+        /api/drive:
+          post:
+            description: "Drive the robot: publish a Twist (linear [x, y, z] m/s, angular [x, y, z] rad/s, each within ±5) at 10 Hz
+              for seconds (default 1, at most 10), then a second of zeros. No arming needed. topic: default the drive
+              panel's, else the cmd_vel on the bus. dryRun=true only says what it would send. A new command or a stop
+              replaces a running one; every open page shows it. Returns {key, linear, angular, seconds, hz, messages
+              (how many it sends), dryRun, source}; 400 for a speed, duration or topic out of range."
+            x-when: you need to drive or turn the robot
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      angular:
+                        description: rad/s (z = turn left)
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      dryRun:
+                        description: send nothing, say what would be sent
+                        type: boolean
+                      linear:
+                        description: m/s, robot frame (x forward, y left)
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 3
+                        type: array
+                      seconds:
+                        description: default 1, at most 10
+                        type: number
+                      source:
+                        description: who is driving, shown on the page (default agent)
+                        type: string
+                      topic:
+                        description: e.g. /cmd_vel
+                        type: string
+                    type: object
+        /api/drive/stop:
+          post:
+            description: "Stop driving: cancels a running drive command and sends a second of zeros. Returns what it sends, as
+              api/drive does (a zero Twist); 400 for a bad topic."
+            x-when: you need the robot to stop moving
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      dryRun:
+                        description: send nothing, say what would be sent
+                        type: boolean
+                      topic:
+                        description: default as for api/drive
+                        type: string
+                    type: object
+        /api/manipulation:
+          get:
+            description: "What the controller's pages share of the arm planner (dimos's ManipulationModule; its state, groups,
+              planning and execution are its own RPCs, which the pages call): the target shown as the ghost arm, the
+              plan last made (id, groups, mode, duration, jointNames, times, positions, target)."
+            x-when: you need the arm target or plan the controller's pages show
+        /api/manipulation/target:
+          post:
+            description: "Set the target every open page shows as the ghost arm (it moves nothing): groups (the planning groups
+              selected, default [manipulator]) with joints {name: radians} and/or poses {group: {position [x, y, z],
+              orientation [x, y, z, w], frame (default world)}} (or one pose for the first group), source joints |
+              cartesian (which was edited), preset (the name of the preset it came from, shown only). clear=true removes
+              the target."
+            x-when: you want to set or clear where the arm should go (moves nothing)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      clear:
+                        description: remove the target
+                        type: boolean
+                      groups:
+                        description: planning group ids
+                        type: array
+                      joints:
+                        description: joint name -> radians
+                        type: object
+                      pose:
+                        description: the first group's pose
+                        type: object
+                      poses:
+                        description: group -> {position, orientation, frame}
+                        type: object
+                      preset:
+                        description: the preset it came from (current | init | home)
+                        type: string
+                      source:
+                        description: joints | cartesian
+                        type: string
+                    type: object
+        /api/manipulation/plan:
+          post:
+            description: "Keep a plan made by the ManipulationModule (plan_to_joints / plan_to_poses, as summarized by a page: id,
+              groups, mode, duration, jointNames, times, positions) with the target it was made for: every open page
+              draws its path, and Preview and Execute use it. plan null drops it."
+            x-when: you made an arm plan every open page should show and run
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      plan:
+                        description: "{id, groups, mode, duration, jointNames, times, positions}"
+                        type:
+                          - object
+                          - "null"
+                      target:
+                        description: the target it was planned to
+                        type: object
+                    required:
+                      - plan
+                    type: object
+        /api/manipulation/preview:
+          post:
+            summary: Play the kept plan on the ghost arm in every open page (the real arm doesn't move).
+            x-when: you want to show the planned arm motion without moving the arm
+        /api/manipulation/poses:
+          get:
+            description: "The arm poses saved for a robot model (robot: its URDF name), from
+              ~/.dimos/app_data/manip_data/<robot>/poses.yaml: poses [{name, color, target}] (target as
+              api/manipulation/target takes it; setting it moves nothing)."
+            x-when: you need the arm poses saved for a robot
+            parameters:
+              - name: robot
+                in: query
+                required: true
+                schema:
+                  type: string
+                description: the URDF's name, e.g. r1pro
+          put:
+            description: Replace the arm poses saved for a robot model (the whole list, in order); every open page shows them.
+            x-when: you want to change the arm poses saved for a robot
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      poses:
+                        description: "[{name, color (CSS, optional), target {groups, joints, poses, source}}]"
+                        type: array
+                      robot:
+                        description: the URDF's name
+                        type: string
+                    required:
+                      - poses
+                      - robot
+                    type: object
+        /api/manipulation/options:
+          patch:
+            description: "The arm 3D view's planner options (lv.manip), applied in every open page: mode (joint | cartesian: what
+              the gizmo and sliders set), speed (next plan's speed scale 0.05-1), display (visual | collision | both:
+              the arm's geometry), obstacles (draw the planner's obstacles, as axes at their poses), grid (the ground
+              grid), interact (the 3D arm and gizmo are shown)."
+            x-when: you want to change the arm view's planner options
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      display:
+                        description: visual | collision | both
+                        type: string
+                      grid:
+                        description: ""
+                        type: boolean
+                      interact:
+                        description: ""
+                        type: boolean
+                      mode:
+                        description: joint | cartesian
+                        type: string
+                      obstacles:
+                        description: ""
+                        type: boolean
+                      speed:
+                        description: 0.05-1
+                        type: number
+                    type: object
+        /api/host:
+          get:
+            description: "The machine this runs on (the robot's computer): its CPU load, sampled every few seconds in the
+              background. Returns {cpu: {busyPercent (all cores, over the last sample; Linux and macOS), cores,
+              sampledAt (unix ms), everySecs} or null before the first sample, steamDeck (Valve's Jupiter or Galileo
+              board), steamOs (/etc/os-release says SteamOS)}."
+            x-when: you need to know whether the robot's computer is overloaded
+        /api/action_buttons:
+          get:
+            description: "This machine's action buttons (the action bar on every open page): each a label and the shell command a
+              click runs. Returns {buttons: [{id, label, command}]}."
+            x-when: you need the buttons on the controller's action bar
+          post:
+            description: "Adds a button to the action bar on every open page; a click runs `command` with sh -c from the home
+              directory of the machine this runs on (the robot's computer when Desktop runs there). Kept across
+              restarts. Returns {button: {id, label, command}, buttons}."
+            x-when: you want to give the user a one-click button for a shell command on this machine
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      command:
+                        description: the shell command a click runs (sh -c)
+                        type: string
+                      label:
+                        description: the button's text, a few words
+                        type: string
+                    required:
+                      - command
+                      - label
+                    type: object
+        /api/action_buttons/{id}:
+          delete:
+            summary: Removes a button for good. Returns {ok, removed, buttons}; 404 if there is no such id.
+            x-when: you want to remove an action button
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the button's id (in the path), from GET api/action_buttons
+        /api/action_buttons/{id}/run:
+          post:
+            description: Runs the button's command (sh -c, from the home directory; stopped after 120 s) and waits for it. Returns
+              {id, label, exitCode, ok, stdout, stderr (each its last 8 KB), ms}; 404 if there is no such id.
+            x-when: you want to run an action button's command
+            parameters:
+              - name: id
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the button's id (in the path)
+        /api/snapshots:
+          get:
+            description: "The snapshot gallery: pictures of the 3D view or a camera view the user took with a snapshot button, kept
+              on this machine, newest first. Each: name (its file name; GET api/snapshots/{name} is the PNG), view (3d |
+              camera), source (the camera topic, punctuation as -), created (unix ms), bytes. Returns {snapshots
+              [...]}."
+            x-when: you want the pictures the user took of the 3D view or a camera
+          post:
+            description: "Save a PNG to the snapshot gallery: the request body is the PNG's bytes (content-type image/png), view and
+              source go in the query (?view=camera&source=<topic>). Every open page's gallery shows it. Returns
+              {snapshot {name, view, source, created, bytes}, snapshots}; 400 if the body isn't a PNG."
+            x-when: you want to add a picture to the snapshot gallery
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      source:
+                        description: "query: the camera topic it came from (empty for the 3D view)"
+                        type: string
+                      view:
+                        description: "query: what it shows, 3d (default) or camera"
+                        type: string
+                    type: object
+        /api/snapshots/{name}:
+          delete:
+            description: Delete a snapshot for good. Returns {ok, removed, snapshots}; 404 if there is no such snapshot, 400 for a
+              name that isn't one.
+            x-when: you want to delete a snapshot
+            parameters:
+              - name: name
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the snapshot's name, as GET api/snapshots lists it
+          get:
+            description: One snapshot's picture. Returns the PNG (image/png); 404 if there is no such snapshot, 400 for a name that
+              isn't one.
+            x-when: you want to see or download one snapshot
+            parameters:
+              - name: name
+                in: path
+                required: true
+                schema:
+                  type: string
+                description: the snapshot's name, as GET api/snapshots lists it
+        /api/layout:
+          get:
+            description: "The page's layout: desktop and phone (each kind of page's arrangement: stage = the main view's panel, left
+              / right = the side panels top to bottom, floating = boxes {id, x, y, width, height} in px, collapsed =
+              folded to their header, closed = fixed panels closed, leftWidth / rightWidth px, weights = shares of a
+              side's height; null before a page of that kind saved one), cameras (the camera panels: {id, key = the
+              image topic's zenoh key}), plots (each plot's settings and series {key, field}) and fixedPanels (map,
+              scene = the 3D view, settings, tf). Panel ids: map, scene, settings, tf, camera:<id>, plot:<id>. Returns
+              {desktop, phone, cameras, plots, fixedPanels}."
+            x-when: you need to know which panels the user has open and where
+          put:
+            description: "Set any part of the layout, as GET api/layout returns it: desktop / phone (an arrangement), cameras (the
+              camera panels), plots. Parts left out stay. Every open page applies it at once (an id it doesn't know is
+              dropped, a panel the arrangement leaves out goes to its home side). Returns the layout."
+            x-when: you want to set the whole panel layout (e.g. restore a saved one)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      cameras:
+                        description: camera panels [{id, key}]
+                        type: array
+                      desktop:
+                        description: the desktop arrangement
+                        type: object
+                      phone:
+                        description: the phone arrangement
+                        type: object
+                      plots:
+                        description: "plots [{id, series: [{id, key, field, color}], historyS, ...}]"
+                        type: array
+                    type: object
+        /api/layout/panel:
+          post:
+            description: "Open, move or close one panel on every open page: panel = an id (map, scene = the 3D view, settings, tf,
+              camera:<id>, plot:<id>) or camera / plot for a new one (topic: a new camera's image topic key; series: a
+              new plot's [{key, field}], field default data); to = main (the main view; the one there moves to the left
+              side), left, right (a side, at index, default the end), float (box {x, y, width, height} px) or closed;
+              device = desktop (default) or phone. Returns {panel (its id), layout}; 404 for an unknown panel, 400 for a
+              bad to."
+            x-when: you want to open, move or close one panel (camera, 3D view, map, plot, settings)
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      box:
+                        description: floating box {x, y, width, height} px
+                        type: object
+                      device:
+                        description: desktop (default) or phone
+                        type: string
+                      index:
+                        description: position in a side, from the top
+                        type: number
+                      panel:
+                        description: map, scene, settings, tf, camera:<id>, plot:<id>, or camera / plot (new)
+                        type: string
+                      series:
+                        description: a new plot's numbers [{key, field}]
+                        type: array
+                      to:
+                        description: main (default), left, right, float, closed
+                        type: string
+                      topic:
+                        description: a new camera's image topic key, e.g. dimos/color_image/sensor_msgs.Image
+                        type: string
+                    required:
+                      - panel
+                    type: object
+        /api/view/label:
+          post:
+            description: "Has the open page make a named-location edit as its right-click menu does: it goes to dimos's
+              NamedLocations module (a named location, kept in its map frame, that Go to can send the robot to). action
+              add (label, position, frame_id), rename (id, label), remove (id) or list; a location's id is its name.
+              Returns {ok, via: named_locations, labels (what the view shows, before this edit lands)}; 400 for a
+              missing field, 422 if no page is open, the module is not running, or the page refused it (e.g. the name is
+              taken)."
+            x-when: you want to add, rename or remove a named place the way the user does in the 3D view
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      action:
+                        description: add (the default) | rename | remove | list
+                        type: string
+                      frame_id:
+                        description: "add: the frame of position (default the 3D view's fixed frame)"
+                        type: string
+                      id:
+                        description: "rename, remove: the location's name, from the 3D view or action list"
+                        type: string
+                      label:
+                        description: "add, rename: the location's name (unique)"
+                        type: string
+                      position:
+                        description: "add: [x, y] or [x, y, z] meters in frame_id (z defaults to 0)"
+                        items:
+                          type: number
+                        maxItems: 3
+                        minItems: 2
+                        type: array
+                    type: object
+        /api/snapshots/camera:
+          post:
+            description: "Take a camera's next picture straight from its topic, at full resolution, and save it to the snapshot
+              gallery as a PNG (what a camera panel's snapshot button does). Works for Image, CompressedImage and
+              CompressedVideo (H.264, H.265, AV1: the next keyframe, so it can take a few seconds). Returns {snapshot,
+              snapshots} like POST api/snapshots; 422 if its picture does not decode here, 504 if none came in 10 s."
+            x-when: you want a picture of what a camera sees now
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      source:
+                        description: "query: the name to file it under (default: the topic)"
+                        type: string
+                      topic:
+                        description: "query: the camera's zenoh key, dimos/<topic>/<type>"
+                        type: string
+                    required:
+                      - topic
+                    type: object
+        /api/recorder/gps:
+          post:
+            description: "Record a page's location (the browser's Geolocation API, sent while Recording options → Advanced → Device
+              GPS is on) into the running recording: each fix as a sensor_msgs.NavSatFix on /device_gps (the 95%
+              accuracies as variances, header stamp = the device's fix time) and, when speed is given, a
+              geometry_msgs.TwistStamped on /device_gps_velocity (east, north in m/s). Returns {recorded} (messages
+              written); 409 if not recording, 400 for a bad fix."
+            x-when: you want a device's own location in the running recording
+            requestBody:
+              content:
+                application/json:
+                  schema:
+                    properties:
+                      accuracy:
+                        description: horizontal accuracy, metres (95%)
+                        type: number
+                      altitude:
+                        description: metres above the WGS84 ellipsoid, or null
+                        type: number
+                      altitudeAccuracy:
+                        description: metres (95%), or null
+                        type: number
+                      heading:
+                        description: degrees clockwise from true north, or null
+                        type: number
+                      latitude:
+                        description: degrees
+                        type: number
+                      longitude:
+                        description: degrees
+                        type: number
+                      speed:
+                        description: metres per second, or null
+                        type: number
+                      timestamp:
+                        description: ms since the epoch the fix was taken (GeolocationPosition.timestamp)
+                        type: number
+                    required:
+                      - accuracy
+                      - latitude
+                      - longitude
+                      - timestamp
+                    type: object
+  - zenoh-acl@1.0.0:
+      gateway: ">=0.5 <0.6"
+      default_permission: allow
+      read:
+        - id: rpc
+          messages:
+            - query
+            - reply
+          key_exprs:
+            - dimos/rpc/**
+          permission: allow
+  - nix-package@1.0.0:
+      packages:
+        aarch64-darwin: packages.aarch64-darwin.dimosApp
+        x86_64-darwin: packages.x86_64-darwin.dimosApp
+        x86_64-linux: packages.x86_64-linux.dimosApp
+        aarch64-linux: packages.aarch64-linux.dimosApp
+      executables:
+        dimos-app-server: bin/dimos-app-server
+      caches:
+        - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
+          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+        - url: https://dimos-desktop.cachix.org
+          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+      prebuilt:
+        aarch64-linux:
+          - packages.aarch64-linux.dimosApp
+          - packages.aarch64-darwin.dimosApp-aarch64-linux
+        x86_64-linux:
+          - packages.x86_64-linux.dimosApp
+          - packages.aarch64-darwin.dimosApp-x86_64-linux
+standards:
+  desktop-app@1.0.0:
+    path: ../../dimos/standards/desktop-app-1.0.0.yaml
+    sha256: a4d2b9afceaa1f2d84c018e309a6481768ed19de04f345d195090335068ccf33
+  http-client@1.0.0:
+    path: ../../dimos/standards/http-client-1.0.0.yaml
+    sha256: 04b2eb864695225ca2841b6c7b3d2d6d079bf1e5900c890da2169c140a9adc01
+  http-api@1.0.0:
+    path: ../../dimos/standards/http-api-1.0.0.yaml
+    sha256: b62dffafaf88e66b32c03d707d292716bc18cb6b1fb4b2abef64bad770a89200
+  zenoh-acl@1.0.0:
+    path: ../../dimos/standards/zenoh-acl-1.0.0.yaml
+    sha256: d372c4f98fbf894bd3b207ffc30db7d2c8f1e7b1661a2d0deead8b049417def1
+  nix-package@1.0.0:
+    path: ../../dimos/standards/nix-package-1.0.0.yaml
+    sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc
