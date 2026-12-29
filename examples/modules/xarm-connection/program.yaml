@@ -115,7 +115,7 @@ encodings:
 
 imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
-  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 59d9f69cca435ba104cba77fc117fbe0f306e70d3dfbf719a4f30a1bd1d7c631 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
 
 standards:
   dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }

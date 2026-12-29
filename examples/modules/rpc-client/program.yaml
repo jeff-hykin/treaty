@@ -26,10 +26,8 @@ encodings:
       encodings: ComputeSpec
   # what the client needs of the module it calls (ComputeSpec in rpc_calls.py); it sends compute1(2, 3) and
   # compute2(1.5, 2.5)
-  # dimos.ModuleRef by its file: through the dimos. alias, main.js resolves the !encoding names below in the
-  # library's scope instead of this file's
   ComputeSpec:
-    use: { path: ../../dimos/encodings/dimos-module-ref-1.0.0.yaml, sha256: 7f251ceafb2d9ef3b2141c0f5c5f9bc207158cfd8b281f6a99076271cd2f5b42 }
+    use: dimos.ModuleRef
     implements:
       - rpcs:
           compute1:
@@ -41,7 +39,7 @@ encodings:
                 encodings: dimos.Int
               - at: [b]
                 encodings: dimos.Int
-            returns: !encoding dimos.Int
+            returns: !encoding [cbor, dimos.Int]
           compute2:
             args: !encoding
               - cbor
@@ -51,10 +49,10 @@ encodings:
                 encodings: dimos.Number
               - at: [b]
                 encodings: dimos.Number
-            returns: !encoding dimos.Number
+            returns: !encoding [cbor, dimos.Number]
 
 imports:
-  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 59d9f69cca435ba104cba77fc117fbe0f306e70d3dfbf719a4f30a1bd1d7c631 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
 
 standards:
   dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }

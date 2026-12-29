@@ -3,8 +3,8 @@ version: 1.0.0
 documentation: |
   RpcCall, MsgValue, Enum, Dataclass, NdArray and ModuleRef are templates (give their details beside use:): the
   shapes dimos's CBOR encoder writes for an RPC call, a message, an enum, a dataclass or pydantic model, a numpy array,
-  and a config value naming another module. The rest are small CDDL types for
-  RPC arguments and returns, which arrive as CBOR values.
+  and a config value naming another module. NoArgs and ReturnsNothing are whole payloads (CBOR bytes). The rest
+  (Bool, Str, ...) are values: an RPC param (`at: [name]`), or a return after cbor (`[cbor, dimos.Bool]`).
 encodings:
   RpcCall: { use: { path: dimos-rpc-call-1.0.0.yaml, sha256: c777b48bbfefa4ee64dab05079e1da2b744c3b7bf9ee0ad3f8f803d66b63ee12 } }
   MsgValue: { use: { path: dimos-msg-value-1.0.0.yaml, sha256: 93789dc504e9fb925ebc1ba177a38e7dfc356769e2f70ba9073da652ab989658 } }
@@ -16,14 +16,14 @@ encodings:
   NoArgs: [cbor, { use: RpcCall, params: [] }]
   # an RPC that returns nothing: None
   ReturnsNothing: [cbor, { use: cddl, rule: "null" }]
-  Bool: [cbor, { use: cddl, rule: bool }]
-  Int: [cbor, { use: cddl, rule: int }]
+  Bool: { use: cddl, rule: bool }
+  Int: { use: cddl, rule: int }
   # python callers may send 2 for 2.0
-  Number: [cbor, { use: cddl, rule: float / int }]
-  Str: [cbor, { use: cddl, rule: tstr }]
-  OptionalStr: [cbor, { use: cddl, rule: tstr / null }]
-  StrList: [cbor, { use: cddl, rule: "[* tstr]" }]
+  Number: { use: cddl, rule: float / int }
+  Str: { use: cddl, rule: tstr }
+  OptionalStr: { use: cddl, rule: tstr / null }
+  StrList: { use: cddl, rule: "[* tstr]" }
   # what the MCP server adds to an agent's skill call (see RpcCall's documentation): the calling agent's context
-  McpContext: [cbor, { use: cddl, rule: "{ * tstr => any } / null" }]
+  McpContext: { use: cddl, rule: "null / { meta: { * tstr => any }, ? progress_token: tstr / int, ? acquire_token: tstr }" }
   # anything python's encode() can write; use only when the shape really is open
-  AnyCbor: [cbor, { use: cddl, rule: any }]
+  Any: { use: cddl, rule: any }

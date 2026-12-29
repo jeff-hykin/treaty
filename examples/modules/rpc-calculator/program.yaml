@@ -13,12 +13,12 @@ follows:
         compute1:
           description: a + b
           args: !encoding IntPair
-          returns: !encoding dimos.Int
+          returns: !encoding [cbor, dimos.Int]
         compute2:
           description: a + b
           args: !encoding NumberPair
           # annotated float, but python's a + b of two ints is an int
-          returns: !encoding dimos.Number
+          returns: !encoding [cbor, dimos.Number]
 
 encodings:
   IntPair:
@@ -39,7 +39,7 @@ encodings:
       encodings: dimos.Number
 
 imports:
-  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 59d9f69cca435ba104cba77fc117fbe0f306e70d3dfbf719a4f30a1bd1d7c631 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
 
 standards:
   dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: 24040b29021b9b522e917e4e8f8113e2b7ac962ab4face5e05bd9d0167687028 }
