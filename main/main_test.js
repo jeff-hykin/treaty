@@ -322,3 +322,16 @@ Deno.test("!cel: the standard's schema checks the computed value", async () => {
     const bad = await checkEdited((text) => replaceOnce(text, "runs: {", "description: !cel 1 + 1\n          runs: {"))
     assertMatch(bad.errors.join("\n"), /description/)
 })
+
+Deno.test("!cel: a literal key reads only that key, so values may read each other's siblings", () => {
+    const { value, errors } = resolveYaml(`follows:
+  - a@1.0.0:
+      x: 1
+      y: !cel 'doc.follows["b@1.0.0"].p + 1'
+  - b@1.0.0:
+      p: !cel 'doc.follows["a@1.0.0"].x + 10'
+      q: !cel 'self["p"] * 2'
+`)
+    assertEquals(errors, [])
+    assertEquals(value.follows, [{ "a@1.0.0": { x: 1, y: 12 } }, { "b@1.0.0": { p: 11, q: 22 } }])
+})
