@@ -1,0 +1,112 @@
+# Mid360 (dimos packages/dimos-hardware/python/dimos/hardware/sensors/lidar/livox/module.py, a NativeModule wrapper,
+# and the Rust driver packages/dimos-hardware/crates/dimos-livox/src/module.rs, binary mid360_native).
+# Reads a Livox Mid-360 over the Livox SDK2 UDP protocol (or replays a pcap of it) and publishes its clouds and IMU.
+# On dimos main (be0d06888b) it is a plain NativeModule: no USD, no tf, so no dimos-tf-module or hardware entry.
+
+name: livox-mid360
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: Mid360
+      description: a Livox Mid-360 lidar (or a pcap of one) as point clouds and IMU readings
+      runs: { executable: mid360_native }
+      outputs:
+        lidar:
+          encoding: !encoding Mid360Cloud
+          description: one cloud per scan, stamped at its first point, in frame_id; the layout is config.point_format's
+          rate_hz: 10
+        imu:
+          encoding: !encoding Mid360Imu
+          description: the Mid-360's built-in IMU, in imu_frame_id; none when enable_imu is false
+          optional: true
+      # The process reads this as JSON on stdin (Mid360Config.to_config_dict): every key present, null for None.
+      # The Python wrapper's own fields (source_dir, executable, build_command, ...) stay in Python.
+      config: !encoding Config
+      # No rpcs: the Rust process serves only the start/stop every native module has.
+  - nix-package@1.0.0:
+      # Not a flake: native/rust/default.nix builds every crate of the workspace by its crate name
+      # (`nix build -f native/rust dimos-livox`); this names that attribute.
+      packages:
+        x86_64-linux: dimos-livox
+        aarch64-linux: dimos-livox
+        x86_64-darwin: dimos-livox
+        aarch64-darwin: dimos-livox
+      executables:
+        mid360_native: bin/mid360_native
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [host_ip, lidar_ip, frequency, enable_imu, point_format, frame_id, imu_frame_id, pcap, replay_rate,
+          replay_delay, multicast_ip, cmd_data_port, push_msg_port, point_data_port, imu_data_port,
+          host_cmd_data_port, host_push_msg_port, host_point_data_port, host_imu_data_port]
+        properties:
+          # null: the address of this machine's interface on the lidar's subnet
+          host_ip: { type: [string, "null"], format: ipv4, default: null }
+          # required for a live sensor; unused when pcap is set
+          lidar_ip: { type: [string, "null"], format: ipv4, default: null }
+          frequency: { type: number, exclusiveMinimum: 0, default: 10.0 }
+          enable_imu: { type: boolean, default: true }
+          # bytes a point: minimal 16 (x, y, z, offset_time), full 22 (+ intensity, tag, line), legacy 16 (x, y, z, intensity)
+          point_format: { enum: [full, minimal, legacy], default: minimal }
+          frame_id: { type: string, default: lidar_link }
+          imu_frame_id: { type: string, default: imu_link }
+          # replay this capture instead of a live sensor
+          pcap: { type: [string, "null"], minLength: 1, default: null }
+          # replay speed relative to capture time; null replays flat-out
+          replay_rate: { type: [number, "null"], exclusiveMinimum: 0, default: 1.0 }
+          # seconds a replay holds its first packet, so consumers can subscribe first
+          replay_delay: { type: number, minimum: 0, default: 0.0 }
+          # null receives unicast only (loopback replay; macOS, where the Python default is null)
+          multicast_ip: { type: [string, "null"], format: ipv4, default: "224.1.1.5" }
+          cmd_data_port: { $ref: "#/$defs/port", default: 56100 }
+          push_msg_port: { $ref: "#/$defs/port", default: 56200 }
+          point_data_port: { $ref: "#/$defs/port", default: 56300 }
+          imu_data_port: { $ref: "#/$defs/port", default: 56400 }
+          host_cmd_data_port: { $ref: "#/$defs/port", default: 56101 }
+          host_push_msg_port: { $ref: "#/$defs/port", default: 56201 }
+          host_point_data_port: { $ref: "#/$defs/port", default: 56301 }
+          host_imu_data_port: { $ref: "#/$defs/port", default: 56401 }
+        $defs:
+          port: { type: integer, minimum: 0, maximum: 65535 }
+  # What every Mid-360 cloud is: one unordered row, little-endian, no NaN points, 16 or 22 bytes a point
+  Mid360Cloud:
+    - msgs.sensor_msgs.PointCloud2
+    - at: [height]
+      encodings: { use: json-schema, schema: { const: 1 } }
+    - at: [is_bigendian]
+      encodings: { use: json-schema, schema: { const: false } }
+    - at: [is_dense]
+      encodings: { use: json-schema, schema: { const: true } }
+    - at: [point_step]
+      encodings: { use: json-schema, schema: { enum: [16, 22] } }
+  # The default point_format, down to the bytes: for a consumer that only takes minimal clouds
+  MinimalCloud:
+    - Mid360Cloud
+    - at: [point_step]
+      encodings: { use: json-schema, schema: { const: 16 } }
+    - at: [data]
+      encodings: { use: kaitai, path: minimal-points.ksy, sha256: a2ba77f6eb1c69c75872d55c492bf31bf7f8ec6888033e778f6b558a20fb5742 }
+  FullCloud:
+    - Mid360Cloud
+    - at: [point_step]
+      encodings: { use: json-schema, schema: { const: 22 } }
+    - at: [data]
+      encodings: { use: kaitai, path: full-points.ksy, sha256: 5705df3193429751f47186bd887a82ea6a430034a2e91732bfd9c8e88bb26510 }
+  # The Mid-360 measures no orientation: orientation_covariance[0] is -1 (the ROS convention for "none")
+  Mid360Imu:
+    - msgs.sensor_msgs.Imu
+    - at: [orientation_covariance]
+      encodings: { use: json-schema, schema: { type: array, prefixItems: [{ const: -1 }] } }
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }
+  nix-package@1.0.0: { path: ../../dimos/standards/nix-package-1.0.0.yaml, sha256: b5d101254b7eab26db5e59688e0cb7f8d0db20355c501bd7ef0d219e59e73cfc }

@@ -1,0 +1,121 @@
+# XArmConnection (dimos packages/dimos-arms/python/dimos/robot/manipulators/xarm/connection.py, on the
+# ConnectionModule base in packages/dimos-control/python/dimos/control/connection/connection_module.py).
+# Drives a UFACTORY arm (xArm 5/6/7, Lite 6, 850; an xArm6 is arm: xarm6) over the vendor's Python SDK: joint targets
+# or joint speeds in, joint readings out at about 100 Hz.
+# On dimos main (be0d06888b) this is a Python ConnectionModule, not a HardwareModule: no USD in the repo (the model is
+# xarm_ros2's URDF xacro, fetched at a pinned ref), no tf, and clear_errors is an RPC, not a Bool input.
+
+name: xarm-connection
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: XArmConnection
+      description: a UFACTORY arm over its SDK; once it reports an error or is stopped from outside dimos it takes no
+        command until clear_errors()
+      runs: { python: "dimos.robot.manipulators.xarm.connection:XArmConnection" }
+      inputs:
+        position_command:
+          encoding: !encoding JointTargets
+          description: joint targets in rad, by joint name (arm/joint1 ..., arm/drive_joint 0 open to 0.85 closed);
+            a joint left out stays; refused once the latest reading is over 0.1 s old, or a target is further than
+            jump_limit_s at the joint's top speed
+          optional: true
+        velocity_command:
+          encoding: !encoding JointSpeeds
+          description: joint speeds in rad/s (jogging); the arm stops by itself when none arrives for
+            2 x deadman_timeout_s
+          optional: true
+      outputs:
+        joint_state:
+          encoding: !encoding XArmJointState
+          description: the arm joints' position (rad), velocity (rad/s) and effort (Nm), about 100 a second; the
+            gripper's position alone in a message of its own, every 10th reading
+          rate_hz: 100
+      config: !encoding Config
+      rpcs:
+        clear_errors:
+          description: clear the arm's error and warning and turn its motors back on; raises XArmError when the arm
+            refuses or is not connected
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.ReturnsNothing
+        status:
+          description: a snapshot of the connection (ConnectionModule.status)
+          args: !encoding dimos.NoArgs
+          returns: !encoding ConnectionStatus
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [arm, ip]
+        properties:
+          arm: { enum: [xarm5, xarm6, xarm7, lite6, uf850] }
+          ip: { anyOf: [{ type: string, format: ipv4 }, { type: string, format: ipv6 }] }
+          # the xArm Gripper; the Lite 6 gripper has no joint, so lite6 refuses one
+          gripper: { enum: [xarm, null], default: null }
+          # the robot's name, in front of each joint's name: arm/joint1
+          source: { type: string, default: arm }
+          # null: xarm_ros2's URDF for arm and gripper (RobotModel, xarm_model())
+          model: { type: [object, "null"], default: null }
+          # joint -> interfaces it is commanded by; {} = position for every movable joint. One shared arm interface
+          # (position or velocity); the gripper's drive_joint takes position only
+          joint_commands:
+            type: object
+            default: {}
+            additionalProperties:
+              type: array
+              items: { enum: [position, velocity] }
+              minItems: 1
+              maxItems: 1
+          # halt the arm when no command arrives for this long (s)
+          deadman_timeout_s: { type: number, exclusiveMinimum: 0, default: 0.1 }
+          # how far a joint target may be from the joint, in seconds at the joint's URDF top speed
+          jump_limit_s: { type: number, exclusiveMinimum: 0, default: 0.1 }
+  JointName:
+    use: json-schema
+    schema: { type: array, items: { type: string, pattern: "^(.+/)?(joint[1-7]|drive_joint)$" } }
+  XArmJointState:
+    - msgs.sensor_msgs.JointState
+    - at: [name]
+      encodings: JointName
+  # position_command reads only position
+  JointTargets:
+    - msgs.sensor_msgs.JointState
+    - at: [name]
+      encodings: JointName
+    - at: [position]
+      encodings: { use: json-schema, schema: { type: array, minItems: 1 } }
+  # velocity_command reads only velocity
+  JointSpeeds:
+    - msgs.sensor_msgs.JointState
+    - at: [name]
+      encodings: JointName
+    - at: [velocity]
+      encodings: { use: json-schema, schema: { type: array, minItems: 1 } }
+  # a dataclass reply: tag 4048 [class, {field: value}]
+  ConnectionStatus:
+    - cbor
+    - use: cddl
+      rule: |
+        #6.4048([
+          "dimos.control.connection.connection_module:ConnectionStatus",
+          {
+            session_id: tstr,
+            connected: bool,
+            last_command_time: float / int / null,
+            deadman_fired: bool,
+            last_rejection: tstr / null,
+            last_error: tstr / null,
+          }
+        ])
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

@@ -1,4 +1,6 @@
-# Viser: converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+# Viser: a DimOS Desktop app (Deno server + React page) that frames the 3D manipulation planning view (viser) a dimos
+# manipulation blueprint serves.
+# Converted from its dimos.yaml (spec v1.5).
 
 name: dim-viser
 version: 0.3.1
@@ -8,18 +10,21 @@ follows:
       icon: icon.svg
       serves:
         server: dimos-app-server
+      # what this server reads of DIMOS_APP (backend/main.ts, backend/routes.ts); `app check` says when Desktop
+      # doesn't set one, and a launch that can't resolve one says so in this app's log
       env:
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.dataDir: its own folder, for the scenes it keeps
+      # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/state/*
         - api/target/*
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
-        - GET /info/apps
-        - GET /management/gateways/zenoh
-        - POST /ui/apps/{pkg}/frontend/{topic}
+        - GET /info/apps: the dim-app SDK's list of installed apps (finding another app, its notification icon)
+        - GET /management/gateways/zenoh: the dim-app SDK's zenoh client (backend state) finds the zenoh bridge and this app's namespace here
+        - POST /ui/apps/{pkg}/frontend/{topic}: the backend's publishFrontend (state changed, events) relays to the page through Desktop
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -64,6 +69,8 @@ follows:
             description: Check the viser server again now and reload its frame in the open pages. Takes nothing; answers the state
               (as api/state)
             x-when: the viser view is blank or stale, e.g. after its blueprint restarted
+  # the dim-app SDK's zenoh client (backend state, events): the zenoh bridge and how it finds it. dimos.yaml has no
+  # zenoh: block, so the page gets no rules on dimos's keys
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
@@ -75,6 +82,8 @@ follows:
         aarch64-linux: packages.aarch64-linux.dimosApp
       executables:
         dimos-app-server: bin/dimos-app-server
+      # bin/dimos-app-server for <arch> Linux is written on any machine (its bash and deno are the target's, nothing built)
+      # and pushed to the cache, so a Linux machine downloads it
       caches:
         - url: https://dimos-desktop.cachix.org
           key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=

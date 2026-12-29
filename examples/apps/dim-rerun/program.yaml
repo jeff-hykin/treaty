@@ -1,4 +1,6 @@
-# Rerun: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Rerun: a DimOS Desktop app (Deno server + React page) that runs Rerun's web viewer on a live gRPC stream (dimos's
+# Rerun bridge by default) or a .rrd recording.
+# Converted from its dimos.yaml (spec v1.9).
 
 name: dim-rerun
 version: 0.4.0
@@ -6,16 +8,21 @@ follows:
   - desktop-app@1.0.0:
       title: Rerun
       icon: icon.svg
-      theme: 2
+      theme: 2 # reads only the --dimos-desktop--… theme variables
       serves:
         server: dimos-app-server
+      # the page runs Rerun's web viewer, which reads a Rerun gRPC server (gRPC-web fetches): on Desktop's machine as the
+      # browser reached Desktop (its host, the settings' port), or any host/port the settings name; and .rrd recording URLs
       connects:
         - http://*:*
         - https://*:*
+      # what this server reads of DIMOS_APP (backend/main.ts, backend/routes.ts); `app check` says when Desktop
+      # doesn't set one, and a launch that can't resolve one says so in this app's log
       env:
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.dataDir: its own folder, for the recordings it has been shown
         DIMOS_APP.dimosPython: the python that runs dimos's Rerun bridge
+      # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/state/*
         - api/grpc/*
@@ -23,13 +30,13 @@ follows:
   - http-client@1.0.0:
       provider: "@dimos-gateway"
       endpoints:
-        - GET /active
+        - GET /active: whether a blueprint runs (re-read on Desktop's runs event); a viewer with nothing sending to it gets a hint
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
-        - GET /info/apps
-        - GET /management/gateways/zenoh
-        - POST /ui/apps/{pkg}/frontend/{topic}
+        - GET /info/apps: the dim-app SDK's list of installed apps (finding another app, its notification icon)
+        - GET /management/gateways/zenoh: the dim-app SDK's zenoh client (backend state, events) finds the zenoh bridge and this app's namespace here
+        - POST /ui/apps/{pkg}/frontend/{topic}: the backend's publishFrontend (state changed, events) relays to the page through Desktop
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
@@ -125,6 +132,15 @@ follows:
                 schema:
                   type: string
                 description: the file's name (any name answers the open file; the viewer goes by its .rrd extension)
+            # not in dimos.yaml's OpenAPI (it says the body in description only): added to carry the body's encoding
+            responses:
+              "200":
+                description: the .rrd's bytes
+                content:
+                  application/octet-stream:
+                    x-encoding: !encoding Rrd
+  # the dim-app SDK's zenoh client (backend state, events): the zenoh bridge and how it finds it. dimos.yaml has no
+  # zenoh: block, so the page gets no rules on dimos's keys
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
@@ -136,6 +152,8 @@ follows:
         aarch64-linux: packages.aarch64-linux.dimosApp
       executables:
         dimos-app-server: bin/dimos-app-server
+      # bin/dimos-app-server for <arch> Linux is written on any machine (its bash and deno are the target's, nothing built)
+      # and pushed to the caches, so a Linux machine downloads it
       caches:
         - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
           key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
@@ -150,6 +168,9 @@ follows:
           - packages.x86_64-linux.dimosApp
           - packages.x86_64-linux.dimosApp-x86_64-linux
           - packages.aarch64-darwin.dimosApp-x86_64-linux
+encodings:
+  # a Rerun recording, the body of GET api/recording/{name}
+  Rrd: { use: { path: rerun-rrd-1.0.0.yaml, sha256: b15819be58358c6389a0f450686de719637f06a5aef685f203d89e61cdd18efb } }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

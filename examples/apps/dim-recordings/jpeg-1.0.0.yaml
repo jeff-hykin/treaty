@@ -1,0 +1,4 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  A JPEG image (JFIF / baseline or progressive, ITU T.81): starts with FF D8, ends with FF D9.

@@ -38,6 +38,20 @@ export function decodeWith(node, input, notes) {
             }
             return decodeWith({ kind: "builtin", module: definition.module, definition: definition.definition, path: `${node.path} (${where})` }, input, notes)
         }
+        case "one_of": {
+            const failures = []
+            for (const choice of node.choices) {
+                const choiceNotes = []
+                try {
+                    const value = decodeWith(choice, input, choiceNotes)
+                    notes.push(...choiceNotes)
+                    return value
+                } catch (error) {
+                    failures.push(error.message)
+                }
+            }
+            throw new Error(`${node.path}: no choice accepts it (${failures.join(" | ")})`)
+        }
         case "list": {
             let value = input
             for (const item of node.items) {

@@ -1,4 +1,7 @@
-# Propagate: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Propagate: put dimos on a robot's computer (Jetson, Raspberry Pi, Rockchip) over a cable or the network.
+# dimos-propagate as a DimOS Desktop app: `nix build .#dimosApp` gives bin/dimos-app-server, which runs
+# `dimos-propagate ui` on Desktop's socket.
+# Converted from dimos.yaml spec v1.9 by scripts/dimos_yaml_to_program.js, then refined by hand.
 
 name: dim-propagate
 version: 0.2.6
@@ -9,11 +12,10 @@ follows:
       theme: 2
       serves:
         server: dimos-app-server
+      # Desktop's live page while frontend/ is edited (no build): tools/dev.ts bundles src/ on each save and reloads open pages
       dev:
         command: cd frontend && deno task dev
-        watch:
-          - frontend/src
-          - frontend/index.html
+        watch: [ frontend/src, frontend/index.html ]
       env:
         DIMOS_APP.socket: the unix socket `dimos-propagate ui` serves
         DIMOS_APP.dataDir:
@@ -28,6 +30,7 @@ follows:
         DIMOS_APP.name:
           required: false
           description: the app's name, so Desktop's prompt says Propagate is asking
+      # only dimos-propagate's own page calls these
       private:
         - api/events
         - api/info
@@ -62,89 +65,90 @@ follows:
       info:
         title: Propagate
         version: 1.0.0
-        description: "Propagate: put dimos on a robot's computer over a cable or the network. Finds the devices plugged into
-          this machine and the hosts on its links, builds a pack, delivers it over ssh, and watches the target come up."
+        description: >-
+          Propagate: put dimos on a robot's computer over a cable or the network. Finds the devices plugged into this
+          machine and the hosts on its links, builds a pack, delivers it over ssh, and watches the target come up.
         x-when: you need to install dimos on a robot's computer (Jetson, Raspberry Pi, Rockchip), or see what is plugged in
       paths:
         /api/scan:
           get:
-            description: "What this machine sees right now, from its last scan: USB devices (with any recovery-mode board named),
+            description: >-
+              What this machine sees right now, from its last scan: USB devices (with any recovery-mode board named),
               drives, network links and the hosts answering on them, and the Wi-Fi networks a plugged-in USB Wi-Fi
               dongle hears (wifi, as GET /api/wifi/nearby). Takes nothing; answers JSON {usb, hosts, links, drives,
-              wifi, scanning, sources}. Read-only: nothing is sent to a device."
+              wifi, scanning, sources}. Read-only: nothing is sent to a device.
             x-when: you need to know which robot computers are plugged into or reachable from this machine
             x-dimos-role: context
         /api/wifi/nearby:
           get:
-            description: "The Wi-Fi networks last heard through a plugged-in Realtek USB Wi-Fi dongle (e.g. a TP-Link Archer T2U,
+            description: >-
+              The Wi-Fi networks last heard through a plugged-in Realtek USB Wi-Fi dongle (e.g. a TP-Link Archer T2U,
               driven from user space by wifi_drivers, no root on macOS), robot hotspots marked: this machine's own Wi-Fi
               can't name nearby networks to a program on macOS. Answers {state: no_dongle | scanning | done | busy |
-              failed, dongle, note, networks: [{ssid (\"\" when hidden), bssid, freq, channel, band, signal_dbm,
-              security, secured, robot}]} strongest first; robot is e.g. \"Deep Robotics M20 hotspot\" (an M20's
-              \"CA9B_NO.770_24G\") or a Wi-Fi Direct group (\"DIRECT-...\"), else null. busy means another program held
-              the dongle, so it was skipped. A dongle listens once when plugged in and again on each POST here or
-              network rescan."
+              failed, dongle, note, networks: [{ssid ("" when hidden), bssid, freq, channel, band, signal_dbm, security,
+              secured, robot}]} strongest first; robot is e.g. "Deep Robotics M20 hotspot" (an M20's "CA9B_NO.770_24G")
+              or a Wi-Fi Direct group ("DIRECT-..."), else null. busy means another program held the dongle, so it was
+              skipped. A dongle listens once when plugged in and again on each POST here or network rescan.
             x-when: you are looking for a robot that hosts its own Wi-Fi hotspot (access point mode) near this machine
             x-dimos-role: context
           post:
-            description: "Listen through the dongle again (every channel, about 8 s; the driver is fetched on first use). Takes
+            description: >-
+              Listen through the dongle again (every channel, about 8 s; the driver is fetched on first use). Takes
               nothing; answers {ok: true} at once; follow it with GET /api/wifi/nearby until state is not scanning.
-              Receive-only apart from probe requests; joins nothing."
+              Receive-only apart from probe requests; joins nothing.
             x-when: you want a fresh list of nearby Wi-Fi networks, e.g. after turning on a robot's hotspot
         /api/jobs:
           get:
-            description: "The install jobs dimos-propagate has run or is running: each one's id, device, config, route, state, steps
-              and health. Takes nothing; answers a JSON list. Read-only."
+            description: >-
+              The install jobs dimos-propagate has run or is running: each one's id, device, config, route, state, steps
+              and health. Takes nothing; answers a JSON list. Read-only.
             x-when: you need to know how an install onto a robot's computer is going
         /api/topo/status:
           get:
-            description: "Read-only: a Jetson Thor devkit's debug-port chip (TOPO, 0955:7045) on this machine's USB, read over its
+            description: >-
+              Read-only: a Jetson Thor devkit's debug-port chip (TOPO, 0955:7045) on this machine's USB, read over its
               HID interface (macOS IOKit, no root). Answers {chip, pins: {PWR_BTN_N, SYS_RST_N, FRC_REC_N, PGOOD, ...:
-              0|1}, powered (PGOOD), recovery (the Thor's recovery device 0955:7026 is on USB)}."
+              0|1}, powered (PGOOD), recovery (the Thor's recovery device 0955:7026 is on USB)}.
             x-when: you need to know whether a Thor plugged in by its debug cable is powered or in recovery
         /api/topo/recovery:
           get:
-            description: "The last switch to recovery asked for: {state: idle | running | done | failed, recovery, error}."
+            description: >-
+              The last switch to recovery asked for: {state: idle | running | done | failed, recovery, error}.
             x-when: you started a Thor's switch to recovery and want to know how it went
           post:
-            description: "Restart the Thor into USB recovery through its debug cable (power off, then on with force-recovery held,
+            description: >-
+              Restart the Thor into USB recovery through its debug cable (power off, then on with force-recovery held,
               as NVIDIA's boardctl does; about 25 s, in the background). Erases nothing. Answers {state: running}, or
-              409 while one is already running; follow it with GET /api/topo/recovery or the scan."
+              409 while one is already running; follow it with GET /api/topo/recovery or the scan.
             x-when: a Thor is plugged in by its debug cable and needs to be in recovery before a fresh system goes on it
         /api/login/probe:
           post:
-            description: "Try a user name and password over ssh on one or more computers at once (short timeouts, password login
+            description: >-
+              Try a user name and password over ssh on one or more computers at once (short timeouts, password login
               only, never a key this machine holds) and say, for each, whether it let us in and what it is. Takes JSON
               {user, password, hosts?}: hosts are addresses (`address` or `address:port`); without them, every host the
               last scan found with ssh open. Answers a JSON list in the hosts' order, each {address, outcome: ok |
               refused | unreachable | timeout, info} where info (only when ok) is {hostname, os, arch, model, tegra,
               disk_bytes, disk_free_bytes, ram_bytes, other_users, has_dimos}. Read-only on the targets: it runs one
-              script that reads facts and changes nothing; the password is never logged or kept."
+              script that reads facts and changes nothing; the password is never logged or kept.
             x-when: you have a robot computer's login and need to find which reachable computer it opens, or tell several apart
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - user
-                      - password
+                    required: [ user, password ]
                     properties:
-                      user:
-                        type: string
-                        description: the user name to sign in as
-                      password:
-                        type: string
-                        description: the password to try (used once per host
-                        never stored): null
+                      user: { type: string, description: the user name to sign in as }
+                      password: { type: string, description: the password to try (used once per host, never stored) }
                       hosts:
                         type: array
-                        items:
-                          type: string
+                        items: { type: string }
                         description: addresses to try; empty or missing means every ssh host from the last scan
         /api/thor:
           get:
-            description: "Where this machine stands on flashing a Jetson AGX Thor with NVIDIA's flasher (Jetson Linux r38.2.1):
+            description: >-
+              Where this machine stands on flashing a Jetson AGX Thor with NVIDIA's flasher (Jetson Linux r38.2.1):
               route (vm on Apple Silicon, native on x86_64 Linux), tools {pinned, path, ready}, downloads [{file, size,
               have, cached}] (NVIDIA's BSP and rootfs, cached once per machine), vm {disk_exists, disk_bytes, set_up,
               running: root | user | null, pid, ssh_port} (Apple Silicon only), prepared {bsp, board} once the workspace
@@ -155,19 +159,20 @@ follows:
               vm_stop for a prepare; tools, vm_start, account, flash_write, vm_stop for a flash; the vm_* ones on Apple
               Silicon only); an estimate is this machine's last run of that step, else the one measured on an Apple
               Silicon Mac. progress (0..1, or null) is how far the running step is where its output tells: download
-              bytes, or NVIDIA's log lines against the last run's. Takes nothing. Read-only."
+              bytes, or NVIDIA's log lines against the last run's. Takes nothing. Read-only.
             x-when: you need to know whether a Thor can be flashed from here yet, or how a Thor prepare or flash is going
             x-dimos-role: context
         /api/thor/prepare:
           post:
-            description: "Get a Thor \"ready to flash\" without touching it: build the Thor flash tools (first time only), download
+            description: >-
+              Get a Thor "ready to flash" without touching it: build the Thor flash tools (first time only), download
               NVIDIA's BSP and rootfs into the cache (sha256-pinned; skipped when cached), then extract them, apply
               NVIDIA's binaries and generate the flash images offline for the given board ids, with no user account (the
               flash writes it). On Apple Silicon this runs in the app's flash VM (its disk made under the app's data dir
               at first use, no root); on x86_64 Linux it runs as root through the root helper (409 with needs_root when
               it isn't running). Steps whose inputs are unchanged are skipped, so every later Thor reuses the images.
               Runs in the background: answers the status (GET api/thor) at once; follow job there. Older callers' user,
-              password, hostname and authorized_keys are accepted and ignored."
+              password, hostname and authorized_keys are accepted and ignored.
             x-when: you are about to flash a Jetson AGX Thor and want everything downloaded and prepared first
             requestBody:
               content:
@@ -176,12 +181,15 @@ follows:
                     type: object
                     properties:
                       board:
-                        type: string
-                        description: board ids for the offline image build, as BOARDID=.. FAB=.. BOARDSKU=.. BOARDREV=..; default the AGX Thor
-                          devkit's
+                        {
+                          type: string,
+                          description: "board ids for the offline image build, as BOARDID=.. FAB=.. BOARDSKU=.. BOARDREV=..; default the AGX Thor
+                            devkit's"
+                        }
         /api/thor/flash:
           post:
-            description: "Write the first user, password and hostname into the prepared image (NVIDIA's l4t_create_default_user.sh
+            description: >-
+              Write the first user, password and hostname into the prepared image (NVIDIA's l4t_create_default_user.sh
               against the mounted system.img, replacing any user an earlier flash put there; a minute or two), then
               flash the Thor that is in USB recovery (0955:7026) from it: NVIDIA's l4t_initrd_flash.sh --flash-only.
               WIPES the Thor's storage. Needs the root helper (409 with needs_root when it isn't running; start it with
@@ -190,53 +198,33 @@ follows:
               debug port's TOPO), and releases them and stops the VM afterwards. Takes JSON {user, password, hostname,
               authorized_keys?, wifi_ssid?, wifi_password?, wifi_country?}: a Wi-Fi network goes into the image as a
               NetworkManager connection (root-only, autoconnect), so the Thor joins it on its first boot with no cable.
-              Runs in the background: follow job in GET api/thor."
+              Runs in the background: follow job in GET api/thor.
             x-when: the person pressed the button to flash a Thor that is prepared and in USB recovery
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - user
-                      - password
-                      - hostname
+                    required: [ user, password, hostname ]
                     properties:
-                      user:
-                        type: string
-                        description: the flashed Thor's first user (lowercase letters
-                        digits: null
-                        _ and -): null
-                      password:
-                        type: string
-                        description: that user's password (written into the image
-                        never logged or kept): null
-                      hostname:
-                        type: string
-                        description: the Thor's hostname
-                      authorized_keys:
-                        type: string
-                        description: public keys for the user's authorized_keys
-                        one per line: null
-                      wifi_ssid:
-                        type: string
-                        description: 'a Wi-Fi network its first boot joins ("": none)'
-                      wifi_password:
-                        type: string
-                        description: 'its WPA password, 8-63 characters ("": an open network; never logged or kept)'
-                      wifi_country:
-                        type: string
-                        description: two letters (e.g. US), the radio's regulatory domain
+                      user: { type: string, description: the flashed Thor's first user (lowercase letters, digits, _ and -) }
+                      password: { type: string, description: that user's password (written into the image, never logged or kept) }
+                      hostname: { type: string, description: the Thor's hostname }
+                      authorized_keys: { type: string, description: public keys for the user's authorized_keys, one per line }
+                      wifi_ssid: { type: string, description: "a Wi-Fi network its first boot joins (\"\": none)" }
+                      wifi_password: { type: string, description: "its WPA password, 8-63 characters (\"\": an open network; never logged or kept)" }
+                      wifi_country: { type: string, description: "two letters (e.g. US), the radio's regulatory domain" }
         /api/thor/cancel:
           post:
-            description: Stop the running Thor job (prepare or flash) and the processes it started. Takes nothing; answers the
-              status.
+            description: "Stop the running Thor job (prepare or flash) and the processes it started. Takes nothing; answers the
+              status."
             x-when: a Thor prepare or flash should stop
         /api/thor/vm/start:
           post:
-            description: "Apple Silicon: start the Thor flash VM as root through the root helper (409 with needs_root when it isn't
+            description: >-
+              Apple Silicon: start the Thor flash VM as root through the root helper (409 with needs_root when it isn't
               running), with the Thor's recovery device passed through when it appears. Takes nothing; answers the
-              status."
+              status.
             x-when: you need the Thor flash VM running outside a flash (a flash starts it by itself)
         /api/thor/vm/stop:
           post:
@@ -245,35 +233,35 @@ follows:
             x-when: the Thor flash VM should not be running
         /api/thor/vm/usb:
           post:
-            description: "Apple Silicon: take the Thor's flash devices (recovery 0955:7026 and the flashing initrd 0955:7035) into
+            description: >-
+              Apple Silicon: take the Thor's flash devices (recovery 0955:7026 and the flashing initrd 0955:7035) into
               the running root VM, or release every USB device it holds. Never the TOPO (0955:7045). Takes JSON {take}.
-              Answers {usb: ids held}."
+              Answers {usb: ids held}.
             x-when: you need to hand the Thor's USB devices to the flash VM or give them back to this computer
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - take
+                    required: [ take ]
                     properties:
-                      take:
-                        type: boolean
-                        description: true takes the flash devices
-                        false releases all: null
+                      take: { type: boolean, description: true takes the flash devices, false releases all }
         /api/thor/vm/remove:
           post:
-            description: "Apple Silicon: delete the flash VM's disk (it is made again at the next prepare); NVIDIA's download cache
-              stays. Refused while the VM runs. Takes nothing; answers the status."
+            description: >-
+              Apple Silicon: delete the flash VM's disk (it is made again at the next prepare); NVIDIA's download cache
+              stays. Refused while the VM runs. Takes nothing; answers the status.
             x-when: you need the flash VM's disk space back
         /api/setup:
           get:
-            description: "The current setup run (a card written, a drive patched, a computer set up over ssh) and its output lines:
-              {run: {id, target, drive, patch, state, steps, error, ...} | null, log: [line]}."
+            description: >-
+              The current setup run (a card written, a drive patched, a computer set up over ssh) and its output lines:
+              {run: {id, target, drive, patch, state, steps, error, ...} | null, log: [line]}.
             x-when: you started a setup and want to follow it to the end
           post:
-            description: "Start a setup run, the same one the simple page starts. For a memory card or USB drive in this computer,
-              pass {target: \"/dev/diskN\", drive: true} and either yes: true (erase it and write Raspberry Pi OS, or
+            description: >-
+              Start a setup run, the same one the simple page starts. For a memory card or USB drive in this computer,
+              pass {target: "/dev/diskN", drive: true} and either yes: true (erase it and write Raspberry Pi OS, or
               `image` for a Linux image of your own, with what was picked baked in) or patch: true (keep its Linux
               system and files, add what was picked; nothing is erased). Picks: desktop, wifi_drivers, nix, dimos
               (true/false, default true), features (dimos's feature groups) or all_features. Login: user, password (the
@@ -284,125 +272,92 @@ follows:
               do. Only one run at a time; follow it with GET /api/setup. A drive's write, patch or patch dry run opens
               the raw disk through Propagate's admin helper: without it running, 409 {error, needs_root: true}; start it
               with POST /api/root/start first. The helper opens the drive once before the run starts: 409 {error,
-              unmount_refused: true, by: \"loginwindow (PID 224)\"} when something on this computer keeps it mounted
-              (ask the person, then send again with force_unmount: true), or 409 {error, full_disk_access: false,
-              binary} when macOS hasn't given the helper Full Disk Access (only a person at the Mac's screen can: the
-              error says where)."
+              unmount_refused: true, by: "loginwindow (PID 224)"} when something on this computer keeps it mounted (ask
+              the person, then send again with force_unmount: true), or 409 {error, full_disk_access: false, binary}
+              when macOS hasn't given the helper Full Disk Access (only a person at the Mac's screen can: the error says
+              where).
             x-when: you need to write or patch a memory card / USB drive with dimos, or set up a computer over ssh
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - target
+                    required: [ target ]
                     properties:
-                      target:
-                        type: string
-                        description: the drive's node (/dev/diskN) with drive true, else user@host or an address
-                      drive:
-                        type: boolean
-                        description: a memory card or USB drive in this computer
-                      patch:
-                        type: boolean
-                        description: keep the drive's Linux system and files and add to it
-                      yes:
-                        type: boolean
-                        description: allow erasing the drive (not with patch)
-                      image:
-                        type: string
-                        description: a Linux image file of your own to write instead of Raspberry Pi OS
-                      desktop:
-                        type: boolean
-                      wifi_drivers:
-                        type: boolean
-                      nix:
-                        type: boolean
-                      dimos:
-                        type: boolean
-                      features:
-                        type: array
-                        items:
-                          type: string
-                      all_features:
-                        type: boolean
-                      user:
-                        type: string
-                      password:
-                        type: string
-                      wifi_ssid:
-                        type: string
-                        description: a Wi-Fi network its first boot joins
-                      wifi_password:
-                        type: string
-                        description: "its WPA password, 8-63 characters (empty: an open network)"
-                      wifi_country:
-                        type: string
-                        description: two letters (e.g. US), the radio's regulatory domain
-                      dry_run:
-                        type: boolean
+                      target: { type: string, description: "the drive's node (/dev/diskN) with drive true, else user@host or an address" }
+                      drive: { type: boolean, description: a memory card or USB drive in this computer }
+                      patch: { type: boolean, description: keep the drive's Linux system and files and add to it }
+                      yes: { type: boolean, description: allow erasing the drive (not with patch) }
+                      image: { type: string, description: a Linux image file of your own to write instead of Raspberry Pi OS }
+                      desktop: { type: boolean }
+                      wifi_drivers: { type: boolean }
+                      nix: { type: boolean }
+                      dimos: { type: boolean }
+                      features: { type: array, items: { type: string } }
+                      all_features: { type: boolean }
+                      user: { type: string }
+                      password: { type: string }
+                      wifi_ssid: { type: string, description: "a Wi-Fi network its first boot joins" }
+                      wifi_password: { type: string, description: "its WPA password, 8-63 characters (empty: an open network)" }
+                      wifi_country: { type: string, description: "two letters (e.g. US), the radio's regulatory domain" }
+                      dry_run: { type: boolean }
                       force_unmount:
-                        type: boolean
-                        description: unmount the drive even when something on this computer keeps it mounted (default false)
+                        {
+                          type: boolean,
+                          description: "unmount the drive even when something on this computer keeps it mounted (default false)"
+                        }
         /api/setup/cancel:
           post:
             description: Stop the running setup run (a drive write in progress may leave the drive needing a fresh write).
             x-when: a setup run should stop
         /api/drive/inspect:
           post:
-            description: "What Linux system a memory card / USB drive in this computer holds, without changing it (patch --dry-run):
+            description: >-
+              What Linux system a memory card / USB drive in this computer holds, without changing it (patch --dry-run):
               {distro, arch, root fs, free space, users, whether it can be patched, and why not}. Takes {node:
-              \"/dev/diskN\"}. Reading the drive goes through Propagate's admin helper: without it running, 409 {error,
+              "/dev/diskN"}. Reading the drive goes through Propagate's admin helper: without it running, 409 {error,
               needs_root: true}; start it with POST /api/root/start first. 409 {error, unmount_refused: true, by} when
               something on this computer keeps it mounted (send again with force_unmount: true once the person agrees),
-              409 {error, full_disk_access: false, binary} when macOS hasn't given the helper Full Disk Access."
+              409 {error, full_disk_access: false, binary} when macOS hasn't given the helper Full Disk Access.
             x-when: you need to know what's on a card before patching it
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - node
+                    required: [ node ]
                     properties:
-                      node:
-                        type: string
-                        description: the drive's node
-                        /dev/diskN: null
-                      force_unmount:
-                        type: boolean
-                        description: unmount it even when something on this computer keeps it mounted (default false)
+                      node: { type: string, description: the drive's node, /dev/diskN }
+                      force_unmount: { type: boolean, description: "unmount it even when something on this computer keeps it mounted (default false)" }
         /api/rockchip:
           get:
-            description: "The Rockchip boards on USB now (Go2 Air, M20, any RK3566/3568/3588 in maskrom or loader mode), read from
+            description: >-
+              The Rockchip boards on USB now (Go2 Air, M20, any RK3566/3568/3588 in maskrom or loader mode), read from
               their USB descriptors: {boards: [{path, product_id, chip, mode: maskrom | loader}], backups: [{file,
               board, product_id, flash_id, bytes, sha256, made_at, took_secs}] (newest first), loaders: {pinned,
-              fetched}}. Read-only: nothing is sent to a board."
+              fetched}}. Read-only: nothing is sent to a board.
             x-when: you need to know whether a Rockchip board is plugged in, or which of its backups this computer has
         /api/rockchip/backup:
           post:
-            description: "Read a Rockchip board's whole storage (its eMMC) into a backup file in the app's data dir
+            description: >-
+              Read a Rockchip board's whole storage (its eMMC) into a backup file in the app's data dir
               (rockchip/backups/<board>-<date>.img, its size and sha256 recorded beside it); nothing is written to the
               board, which stays in loader mode. Takes {target: its USB path, board_name?}. Starts a setup run: follow
-              it with GET /api/setup (progress events say how far, and how long is left). Only one run at a time."
+              it with GET /api/setup (progress events say how far, and how long is left). Only one run at a time.
             x-when: before anything is changed on a Go2 Air, M20 or other Rockchip board, or to keep a copy of it
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - target
+                    required: [ target ]
                     properties:
-                      target:
-                        type: string
-                        description: the board's USB path (GET /api/rockchip boards[].path)
-                      board_name:
-                        type: string
-                        description: the backup's name, e.g. go2-air (default its SoC)
+                      target: { type: string, description: "the board's USB path (GET /api/rockchip boards[].path)" }
+                      board_name: { type: string, description: "the backup's name, e.g. go2-air (default its SoC)" }
         /api/rockchip/patch:
           post:
-            description: "Add Dimensional to a Rockchip board's own system, keeping it: backs the whole storage up first, adds the
+            description: >-
+              Add Dimensional to a Rockchip board's own system, keeping it: backs the whole storage up first, adds the
               picks to a copy (its ext4 root's users, hostname and network kept), writes back only the chunks that
               changed (each checked against the backup first, read back after), then restarts the board; its first start
               installs the picks offline. Refused, with why, when its system can't be added to (no partition table,
@@ -410,88 +365,63 @@ follows:
               write. If the board checks signatures at start (secure boot) it may refuse to start after: tell the
               person, and POST /api/rockchip/restore puts the backup back. Takes {target, board_name?, user?, password?,
               wifi_ssid?, wifi_password?, wifi_country?, desktop?, wifi_drivers?, nix?, dimos?, features?,
-              all_features?, yes}. A setup run: follow it with GET /api/setup."
+              all_features?, yes}. A setup run: follow it with GET /api/setup.
             x-when: you need dimos on a Go2 Air, M20 or other Rockchip board without wiping its vendor system
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - target
+                    required: [ target ]
                     properties:
-                      target:
-                        type: string
-                        description: the board's USB path
-                      board_name:
-                        type: string
-                        description: its backup's name, e.g. go2-air or m20
-                      user:
-                        type: string
-                        description: who gets Desktop and dimos (default its first user)
-                      password:
-                        type: string
-                        description: only for a new user; goes in setup's environment
-                      desktop:
-                        type: boolean
-                      wifi_drivers:
-                        type: boolean
-                      nix:
-                        type: boolean
-                      dimos:
-                        type: boolean
-                      features:
-                        type: array
-                        items:
-                          type: string
-                        description: dimos's feature groups
-                      all_features:
-                        type: boolean
-                      yes:
-                        type: boolean
-                        description: write it (a human agreed); without, it stops before the write
+                      target: { type: string, description: "the board's USB path" }
+                      board_name: { type: string, description: "its backup's name, e.g. go2-air or m20" }
+                      user: { type: string, description: "who gets Desktop and dimos (default its first user)" }
+                      password: { type: string, description: "only for a new user; goes in setup's environment" }
+                      desktop: { type: boolean }
+                      wifi_drivers: { type: boolean }
+                      nix: { type: boolean }
+                      dimos: { type: boolean }
+                      features: { type: array, items: { type: string }, description: "dimos's feature groups" }
+                      all_features: { type: boolean }
+                      yes: { type: boolean, description: "write it (a human agreed); without, it stops before the write" }
         /api/rockchip/restore:
           post:
-            description: "Put a backup (from GET /api/rockchip backups[].file) back on the Rockchip board it came from: checks the
+            description: >-
+              Put a backup (from GET /api/rockchip backups[].file) back on the Rockchip board it came from: checks the
               file against its recorded sha256 and the board's storage size and SoC, writes only the chunks that differ,
               each read back, then restarts the board. Needs yes: true. Takes {target, backup, yes}. A setup run: follow
-              it with GET /api/setup."
+              it with GET /api/setup.
             x-when: a Rockchip board won't start after a patch, or its own system should come back as it was
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - target
-                      - backup
+                    required: [ target, backup ]
                     properties:
-                      target:
-                        type: string
-                        description: the board's USB path
-                      backup:
-                        type: string
-                        description: the backup's .img file
-                      yes:
-                        type: boolean
-                        description: write it (a human agreed)
+                      target: { type: string, description: "the board's USB path" }
+                      backup: { type: string, description: "the backup's .img file" }
+                      yes: { type: boolean, description: "write it (a human agreed)" }
         /api/root:
           get:
-            description: "Whether Propagate's admin helper runs: {running: its idle setting (\"15\" minutes, \"never\") or null,
-              needed: false when this server is root itself, service: as GET /api/root/service}. The helper (started
-              once with the admin password) opens raw disks for card writes, patches and looks, and a Jetson's or Thor's
-              flash; it exits after its idle time, unless it is installed as a service."
+            description: >-
+              Whether Propagate's admin helper runs: {running: its idle setting ("15" minutes, "never") or null, needed:
+              false when this server is root itself, service: as GET /api/root/service}. The helper (started once with
+              the admin password) opens raw disks for card writes, patches and looks, and a Jetson's or Thor's flash; it
+              exits after its idle time, unless it is installed as a service.
             x-when: you need to know whether a card or board can be written without asking for the admin password
         /api/root/start:
           post:
-            description: "Start the admin helper through Desktop's shell prompt: the person at this computer presses Run there and
+            description: >-
+              Start the admin helper through Desktop's shell prompt: the person at this computer presses Run there and
               types their admin password. Never waits for them: 200 {running} when it already runs; 202 {session,
               message} once the prompt is up (follow it with GET ui/shell/{session}?wait=, then GET /api/root); 409 at
               once when no Desktop window is showing on this computer, so nobody can press Run (over SSH, run the sudo
               line from POST /api/root/command or /api/root/service/command yourself; the error includes it). Takes
               {idle_minutes}: minutes unused before it exits (default 15; null: until the computer restarts). Then POST
               /api/drive/inspect and POST /api/setup can open the card. When the helper is installed as a service but
-              stale or not answering, this updates (reinstalls) it instead."
+              stale or not answering, this updates (reinstalls) it instead.
             x-when: a card or board write, patch or look answered 409 needs_root, or before starting one
             requestBody:
               content:
@@ -499,16 +429,13 @@ follows:
                   schema:
                     type: object
                     properties:
-                      idle_minutes:
-                        type:
-                          - integer
-                          - "null"
-                        description: "minutes unused before it exits (default 15); null: until restart"
+                      idle_minutes: { type: [ integer, "null" ], description: "minutes unused before it exits (default 15); null: until restart" }
         /api/root/command:
           post:
-            description: "The command that starts the admin helper ({run: \"sudo -- ... __root-helper ...\"}), for running it
-              yourself in a terminal as an admin or in Desktop's shell prompt (POST ui/shell); POST /api/root/start does
-              both steps. Takes {idle_minutes} (null: until restart)."
+            description: >-
+              The command that starts the admin helper ({run: "sudo -- ... __root-helper ..."}), for running it yourself
+              in a terminal as an admin or in Desktop's shell prompt (POST ui/shell); POST /api/root/start does both
+              steps. Takes {idle_minutes} (null: until restart).
             x-when: you want to start the admin helper yourself rather than through Desktop's prompt
             requestBody:
               content:
@@ -516,36 +443,35 @@ follows:
                   schema:
                     type: object
                     properties:
-                      idle_minutes:
-                        type:
-                          - integer
-                          - "null"
-                        description: "minutes unused before it exits; null: until restart"
+                      idle_minutes: { type: [ integer, "null" ], description: "minutes unused before it exits; null: until restart" }
         /api/root/service:
           get:
-            description: "Whether Propagate's admin helper is installed as a boot service (a LaunchDaemon on macOS, a systemd unit
-              on Linux, running a root-owned copy of the helper with no idle exit): {installed, version: \"current\" |
-              \"stale\" (the helper's protocol changed since; POST /api/root/service/install updates it; other app
-              updates keep the copy) | null, running: the helper's idle setting or null, full_disk_access: null until
-              the helper has tried a disk, then whether macOS let it (false: a person at the Mac's screen must add
-              `binary` under System Settings → Privacy & Security → Full Disk Access once), full_disk_access_help: that
-              instruction when false, stable_signature: macOS, whether the copy carries the install's own signature (so
-              replacing it keeps Full Disk Access), binary: the copy's path, service_file}. Read-only."
+            description: >-
+              Whether Propagate's admin helper is installed as a boot service (a LaunchDaemon on macOS, a systemd unit
+              on Linux, running a root-owned copy of the helper with no idle exit): {installed, version: "current" |
+              "stale" (the helper's protocol changed since; POST /api/root/service/install updates it; other app updates
+              keep the copy) | null, running: the helper's idle setting or null, full_disk_access: null until the helper
+              has tried a disk, then whether macOS let it (false: a person at the Mac's screen must add `binary` under
+              System Settings → Privacy & Security → Full Disk Access once), full_disk_access_help: that instruction
+              when false, stable_signature: macOS, whether the copy carries the install's own signature (so replacing it
+              keeps Full Disk Access), binary: the copy's path, service_file}. Read-only.
             x-when: you need to know whether the admin helper is installed, up to date and running
         /api/root/service/install:
           post:
-            description: "Install the admin helper as a boot service, or update a stale one, through Desktop's shell prompt (the
+            description: >-
+              Install the admin helper as a boot service, or update a stale one, through Desktop's shell prompt (the
               person presses Run and types their admin password once). It copies this build of the helper into a
               root-owned directory (only when the installed copy speaks another helper protocol; on macOS signed with a
               key made once at install, so Full Disk Access stays), writes the LaunchDaemon or systemd unit for this
               user and socket, and starts it; card and board writes then never ask for the password. Never waits for the
               person: 202 {session, message} once the prompt is up (then GET /api/root/service), or 409 at once when no
               Desktop window is showing (over SSH: POST /api/root/service/command and run the printed sudo line). Takes
-              nothing."
+              nothing.
             x-when: the person wants Propagate to stop asking for the admin password, or GET /api/root/service says stale
         /api/root/service/uninstall:
           post:
-            description: Remove the installed admin helper (its service, its binary copy and its nix GC root) through Desktop's
+            description: >-
+              Remove the installed admin helper (its service, its binary copy and its nix GC root) through Desktop's
               shell prompt. 200 with the service status when nothing is installed, else 202 {session, message} once the
               prompt is up, or 409 at once when no Desktop window is showing. Takes nothing. Card writes then ask for
               the password again (POST /api/root/start), and a later install needs Full Disk Access given again (its
@@ -553,27 +479,24 @@ follows:
             x-when: the person wants the admin helper no longer installed
         /api/root/service/command:
           post:
-            description: 'The command that installs (also updates) or removes the helper service ({run: "sudo -- ...
+            description: >-
+              The command that installs (also updates) or removes the helper service ({run: "sudo -- ...
               __root-helper-service ..."}), for running it yourself as an admin; install also tells a running temporary
-              helper to exit once idle. Takes {action: install | uninstall}.'
+              helper to exit once idle. Takes {action: install | uninstall}.
             x-when: you want to install or remove the admin helper service yourself rather than through Desktop's prompt
             requestBody:
               content:
                 application/json:
                   schema:
                     type: object
-                    required:
-                      - action
+                    required: [ action ]
                     properties:
-                      action:
-                        type: string
-                        enum:
-                          - install
-                          - uninstall
+                      action: { type: string, enum: [ install, uninstall ] }
         /api/pi/choices:
           post:
-            description: "The install picker for a Raspberry Pi card: each item's size and the write time it adds, and the total,
-              for the posted picks ({desktop, wifi, nix, dimos, categories}; {} means everything)."
+            description: >-
+              The install picker for a Raspberry Pi card: each item's size and the write time it adds, and the total,
+              for the posted picks ({desktop, wifi, nix, dimos, categories}; {} means everything).
             x-when: you need to know what a Pi card would carry and how long it takes before writing it
   - nix-package@1.0.0:
       packages:
@@ -584,8 +507,9 @@ follows:
       executables:
         dimos-app-server: bin/dimos-app-server
       caches:
-        - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
-          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+        - url: "https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev"
+          key: "dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk="
+      # prebuilts to look for in the cache, after this machine's own dimosApp: the Mac's static cross builds
       prebuilt:
         aarch64-linux:
           - packages.aarch64-darwin.dimosApp-aarch64-linux

@@ -1,6 +1,9 @@
-# Memory World: converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+# Memory World: give a robot recording a visual memory (SigLIP2 per patch, stored inside it) and answer "where is X"
+# as places in 3D with photo evidence, all on local models (a Rust server + web pages).
+# Converted from dimos.yaml spec v1.5 by scripts/dimos_yaml_to_program.js, then refined by hand.
 
 name: dim-mem-world
+# this app's own version (its latest release tag); server/Cargo.toml has to match
 version: 0.4.1
 follows:
   - desktop-app@1.0.0:
@@ -8,6 +11,8 @@ follows:
       icon: icon.svg
       serves:
         server: dimos-app-server
+      # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
+      # can't resolve one says so in this app's own log
       env:
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.dataDir: its own folder, for the worlds it keeps
@@ -15,50 +20,58 @@ follows:
           required: false
           description: where the recordings it reads are, when the gateway can't say
       private:
-        - api/cloud
+        - api/cloud # the page's point cloud of the memory, as raw bytes (not in the OpenAPI)
+  # Desktop's shared recordings folder: the page lists it to pick a recording
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
         - GET /recordings
+        # the page's uncaught errors go to Desktop's error feed (core/errors.js)
         - POST /ui/errors
+        # the "Open Recordings" button looks for the Recordings app among the installed apps (dimos-react's desktop.js)
         - GET /info/apps
+        # the zenoh client asks where the zenoh-gateway and this app's namespace are
         - GET /management/gateways/zenoh
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
         title: Memory World
         version: 1.0.0
-        description: "Memory World: a robot recording's visual memory (three SigLIP2 models per image patch, stored INSIDE the
+        description: >-
+          Memory World: a robot recording's visual memory (three SigLIP2 models per image patch, stored INSIDE the
           recording) and questions about it answered as places in 3D, with photo evidence. No API key: everything runs
           on local models. Coordinates are meters in the recording's world frame (worldFrame: odom/map/world), +z up.
           Workflow: GET api/status (open recording, its memory, models, a running generation). If no recording is open,
-          GET api/recordings then POST api/open {path}. If memory.state isn't \"ready\", POST api/generate (downloads
-          the models first if needed; poll GET api/generate). Then ask: GET api/count?text=traffic cone (how many
-          distinct places), GET api/dimensions?text=... (each place's size and height), or POST api/query {text} for
-          everything (places, every sighting with its box, timings). Show the user the evidence: GET
-          api/places/{id}/evidence?text=... is a boxed photo. Use short noun phrases as text (\"traffic cone\", \"fire
-          extinguisher\"); a place is one physical thing seen from one or more keyframes."
-        x-when: you need to find, count or measure things a robot saw in a recording
+          GET api/recordings then POST api/open {path}. If memory.state isn't "ready", POST api/generate (downloads the
+          models first if needed; poll GET api/generate). Then ask: GET api/count?text=traffic cone (how many distinct
+          places), GET api/dimensions?text=... (each place's size and height), or POST api/query {text} for everything
+          (places, every sighting with its box, timings). Show the user the evidence: GET
+          api/places/{id}/evidence?text=... is a boxed photo. Use short noun phrases as text ("traffic cone", "fire
+          extinguisher"); a place is one physical thing seen from one or more keyframes.
+        x-when: 'you need to find, count or measure things a robot saw in a recording'
       paths:
         /api/status:
           get:
-            description: "Everything at a glance: the open recording, its compatibility check (what's missing, if anything), its
+            description: >-
+              Everything at a glance: the open recording, its compatibility check (what's missing, if anything), its
               memory (state none / partial / ready, keyframes), the models (downloaded? progress), the device they run
-              on (cpu / coreml / cuda), the running or last generation, and whether the memory is loaded for questions."
-            x-when: you need the current recording, memory, model or generation state
+              on (cpu / coreml / cuda), the running or last generation, and whether the memory is loaded for questions.
+            x-when: 'you need the current recording, memory, model or generation state'
             x-dimos-role: context
         /api/recordings:
           get:
-            description: "The recordings in Desktop's recordings folder, newest first. Returns { dir, recordings: [{ id (file name,
+            description: >-
+              The recordings in Desktop's recordings folder, newest first. Returns { dir, recordings: [{ id (file name,
               for api/recordings/{id}/check and api/open), name, path, format (db / mcap), bytes, modified (unix
-              seconds), memory (state none / partial / ready, or null if unreadable) }] }."
+              seconds), memory (state none / partial / ready, or null if unreadable) }] }.
             x-when: you need to find which recordings exist and which have memory
-        /api/recordings/{id}/check:
+        '/api/recordings/{id}/check':
           get:
-            description: "Whether a recording (id = its file name in the recordings folder) can be used: color images, the camera's
+            description: >-
+              Whether a recording (id = its file name in the recordings folder) can be used: color images, the camera's
               intrinsics, a lidar, and poses (tf to the camera and the lidar, or a raw lidar + IMU that lite_record's
               post_process gives poses to first); `missing` names each thing it lacks. Also its memory state. 404 if no
-              such recording."
+              such recording.
             x-when: you need to know whether a recording can be given a memory
             parameters:
               - name: id
@@ -69,10 +82,11 @@ follows:
                 description: the recording's file name in the recordings folder (an id from GET api/recordings)
         /api/open:
           post:
-            description: "Open a recording (every open page switches to it): path = absolute path (Desktop's GET /recordings lists
+            description: >-
+              Open a recording (every open page switches to it): path = absolute path (Desktop's GET /recordings lists
               them) or a file name in the recordings folder. Checks it and loads its memory (in the background) if it
               has one. Returns what GET api/status returns; 404 if the file doesn't exist, 409 while a generation is
-              running."
+              running.
             x-when: you need to open a recording to work on
             requestBody:
               content:
@@ -80,34 +94,39 @@ follows:
                   schema:
                     properties:
                       path:
-                        description: "the recording file (.db / .mcap): an absolute path, or a file name in the recordings folder"
+                        description: >-
+                          the recording file (.db / .mcap): an absolute path, or a file name in the recordings folder
                         type: string
                     required:
                       - path
                     type: object
         /api/models:
           get:
-            description: "The model files (downloaded at run time, about 5.7 GB in all, 7.1 GB on a Mac with its CoreML copies): per
-              file bytes done and state, overall progress, speed and ETA."
+            description: >-
+              The model files (downloaded at run time, about 5.7 GB in all, 7.1 GB on a Mac with its CoreML copies): per
+              file bytes done and state, overall progress, speed and ETA.
             x-when: you need to know whether the models are downloaded
         /api/models/download:
           post:
-            description: Download the models that are missing (resumes partial files, checks each sha256). Runs in the background;
+            description: >-
+              Download the models that are missing (resumes partial files, checks each sha256). Runs in the background;
               returns at once with what GET api/models returns, so poll that for progress.
             x-when: you need to download the models before generating
         /api/generate:
           get:
-            description: "The running (or last) generation's progress: phase (models, post_process, planning, map, embedding, done,
+            description: >-
+              The running (or last) generation's progress: phase (models, post_process, planning, map, embedding, done,
               cancelled, failed), keyframes done / total, frames per second, ETA, bytes written into the recording. {
-              phase: \"idle\" } when nothing has run since the app started."
+              phase: "idle" } when nothing has run since the app started.
             x-when: you need to check how a memory generation is going
           post:
-            description: "Build the open recording's memory IN PLACE (new streams inside the recording): the lidar's voxel map, and
+            description: >-
+              Build the open recording's memory IN PLACE (new streams inside the recording): the lidar's voxel map, and
               one keyframe per everySeconds, each embedded by three SigLIP2 models per patch plus OWLv2's image half,
               with its pose and a JPEG. Runs lite_record's post_process first on a raw lidar + IMU recording; downloads
               missing models first. Runs in the background (poll GET api/generate); a stopped generation resumes where
               it left off. Returns what GET api/status returns; 404 with no open recording, 409 if one is already
-              running."
+              running.
             x-when: the open recording has no ready memory yet
             requestBody:
               content:
@@ -115,29 +134,31 @@ follows:
                   schema:
                     properties:
                       everySeconds:
-                        description: one keyframe per this many seconds, 0.05 to 60 (default 1.0)
+                        description: 'one keyframe per this many seconds, 0.05 to 60 (default 1.0)'
                         type: number
                     type: object
         /api/generate/cancel:
           post:
-            description: "Stop the running generation after the keyframe in hand (what's done stays; POST api/generate resumes).
-              Returns the generation's progress as GET api/generate does, or { phase: \"idle\" } if nothing was
-              running."
+            description: >-
+              Stop the running generation after the keyframe in hand (what's done stays; POST api/generate resumes).
+              Returns the generation's progress as GET api/generate does, or { phase: "idle" } if nothing was running.
             x-when: you need to stop a running memory generation
         /api/memory:
           delete:
-            description: Forget the open recording's memory (drops its tables from a .db; marks an .mcap's memory cleared). The
+            description: >-
+              Forget the open recording's memory (drops its tables from a .db; marks an .mcap's memory cleared). The
               recording's own data is untouched. Returns what GET api/status returns; 404 with no open recording, 409
               while a generation is running (cancel it first).
             x-when: you need to delete the open recording's memory
         /api/query:
           post:
-            description: "Ask where something is: the keyframes where all three models agree go to OWLv2 for boxes, each box is
+            description: >-
+              Ask where something is: the keyframes where all three models agree go to OWLv2 for boxes, each box is
               placed in 3D from the lidar map drawn into that keyframe's camera, and sightings of one thing merge into a
               place (along their lines of sight). Returns count, places (center, size, heightM, sightings, best
               sighting), every sighting with its box and 3D extent, the candidate frames, timings and a one-line
-              summary. The page shows the answer."
-            x-when: you need where something is, with every sighting and its boxes
+              summary. The page shows the answer.
+            x-when: 'you need where something is, with every sighting and its boxes'
             requestBody:
               content:
                 application/json:
@@ -147,7 +168,8 @@ follows:
                         description: skip OWLv2; boxes are where the three models agree (default false)
                         type: boolean
                       frames:
-                        description: at most this many keyframes (most agreed heat first) are scored by OWLv2 (default 200)
+                        description: >-
+                          at most this many keyframes (most agreed heat first) are scored by OWLv2 (default 200)
                         type: integer
                       owlThreshold:
                         description: OWLv2 box score cutoff (default 0.2)
@@ -156,16 +178,17 @@ follows:
                         description: sightings closer than this are one place (default 0.75)
                         type: number
                       text:
-                        description: what to look for, a short noun phrase
+                        description: 'what to look for, a short noun phrase'
                         type: string
                     required:
                       - text
                     type: object
         /api/count:
           get:
-            description: "How many distinct things matching text were seen. Returns { query, count, places: [{ id, center, heightM,
+            description: >-
+              How many distinct things matching text were seen. Returns { query, count, places: [{ id, center, heightM,
               sightings (keyframes that saw it) }], worldFrame, summary }. Reuses the last answer when text matches it,
-              else asks POST api/query with its defaults."
+              else asks POST api/query with its defaults.
             x-when: you need to know how many of something the robot saw
             parameters:
               - name: text
@@ -173,12 +196,13 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: what to look for, a short noun phrase (e.g. "traffic cone")
+                description: 'what to look for, a short noun phrase (e.g. "traffic cone")'
         /api/dimensions:
           get:
-            description: "How big each thing matching text is. Returns { query, places: [{ id, center, size (x, y, z extents in
+            description: >-
+              How big each thing matching text is. Returns { query, places: [{ id, center, size (x, y, z extents in
               meters), heightM (top minus bottom), bottomZ, topZ, sightings }], worldFrame, summary }. Reuses the last
-              answer when text matches it, else asks POST api/query with its defaults."
+              answer when text matches it, else asks POST api/query with its defaults.
             x-when: you need the size or height of things the robot saw
             parameters:
               - name: text
@@ -186,17 +210,19 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: what to look for, a short noun phrase (e.g. "traffic cone")
+                description: 'what to look for, a short noun phrase (e.g. "traffic cone")'
         /api/answer:
           get:
-            description: The last answer (what the page is showing), in POST api/query's shape (query, count, places, every
+            description: >-
+              The last answer (what the page is showing), in POST api/query's shape (query, count, places, every
               sighting, summary), or null if nothing has been asked since the recording was opened.
             x-when: you need the answer the page is currently showing
             x-dimos-role: view
-        /api/places/{id}/evidence:
+        '/api/places/{id}/evidence':
           get:
-            description: "A photo of a place: the keyframe of its best sighting as JPEG, the thing boxed. text = the question the
-              place came from (asked again if it isn't the last answer). 404 if the answer has no such place."
+            description: >-
+              A photo of a place: the keyframe of its best sighting as JPEG, the thing boxed. text = the question the
+              place came from (asked again if it isn't the last answer). 404 if the answer has no such place.
             x-when: you need a photo proving where a found thing is
             parameters:
               - name: id
@@ -204,21 +230,30 @@ follows:
                 required: true
                 schema:
                   type: integer
-                description: place id, from an answer's places (POST api/query, GET api/count)
+                description: 'place id, from an answer''s places (POST api/query, GET api/count)'
               - name: text
                 in: query
                 required: true
                 schema:
                   type: string
-                description: the question the place came from, e.g. "traffic cone"
+                description: 'the question the place came from, e.g. "traffic cone"'
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the image's format is stated
+            responses:
+              "200":
+                description: the photo, the thing boxed
+                content:
+                  image/jpeg:
+                    x-encoding: !encoding Jpeg
         /api/frames:
           get:
-            description: "The memory's keyframes, the camera's path. Returns { worldFrame, frames: [{ index, ts (seconds), position
-              [x, y, z], rotation (quaternion x, y, z, w) }] }; 404 if the open recording has no memory yet."
+            description: >-
+              The memory's keyframes, the camera's path. Returns { worldFrame, frames: [{ index, ts (seconds), position
+              [x, y, z], rotation (quaternion x, y, z, w) }] }; 404 if the open recording has no memory yet.
             x-when: you need the camera's path through the recording
-        /api/frames/{index}/image:
+        '/api/frames/{index}/image':
           get:
-            description: A keyframe's stored image as a JPEG, with box=x0,y0,x1,y1 (pixels) outlined when given (e.g. a sighting's
+            description: >-
+              A keyframe's stored image as a JPEG, with box=x0,y0,x1,y1 (pixels) outlined when given (e.g. a sighting's
               box from POST api/query). 404 if there's no such keyframe.
             x-when: you need to see what the camera saw at one keyframe
             parameters:
@@ -227,12 +262,24 @@ follows:
                 required: true
                 schema:
                   type: integer
-                description: keyframe index, from GET api/frames or a sighting's frame
+                description: 'keyframe index, from GET api/frames or a sighting''s frame'
               - name: box
                 in: query
                 schema:
                   type: string
-                description: "optional box to outline: x0,y0,x1,y1 in pixels"
+                description: 'optional box to outline: x0,y0,x1,y1 in pixels'
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the image's format is stated
+            responses:
+              "200":
+                description: the keyframe's image
+                content:
+                  image/jpeg:
+                    x-encoding: !encoding Jpeg
+  # the dim-app SDK's zenoh client: Desktop's "recordings changed" events refresh the picker
+  # dimos.yaml has no zenoh section, which Desktop (spec v1.2 on, src/manifest.rs) reads as no access at all: so the
+  # pages' subscription to this app's own frontend topics (<ns>/apps/<app>/frontend/**, what the server publishes
+  # with POST /ui/apps/{pkg}/frontend/{topic}) is refused. Kept as dimos.yaml has it; dim-world-builder grants
+  # its own with a read rule.
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
@@ -244,11 +291,14 @@ follows:
         aarch64-linux: packages.aarch64-linux.dimosApp
       executables:
         dimos-app-server: bin/dimos-app-server
+      # Desktop's nix builds of this app pull from this cache (.github/workflows/ci.yml fills it)
       caches:
         - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
-          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+          key: "dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk="
         - url: https://dimos-desktop.cachix.org
-          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+          key: "dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ="
+encodings:
+  Jpeg: { use: { path: jpeg-1.0.0.yaml, sha256: ee0d211a02ab40596592929ccac5bb415f7321644203ebb554602b0354499d69 } }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

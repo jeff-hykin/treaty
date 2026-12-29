@@ -1,4 +1,6 @@
-# Example (HTML): converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Example (HTML): a showcase DimOS Desktop app, one static page with no build and no server.
+# Converted from its dimos.yaml (spec v1.9; the app's contract with Desktop:
+# https://github.com/jeff-hykin/dimos-desktop-mirror/blob/main/docs/create-apps/index.md).
 
 name: dim-example-html
 version: 0.3.0
@@ -7,47 +9,56 @@ follows:
       title: Example (HTML)
       icon: icon.svg
       theme: 2
+      # a static app has no server and so needs nothing of DIMOS_APP (no env:); the deno, rust and bun examples list
+      # what their servers read
       serves: static
   - http-client@1.0.0:
       provider: "@dimos-gateway"
       endpoints:
-        - GET /active
-        - GET /msgs.js
-        - GET /active/modules
+        - GET /active: what's running (the page's "Call the dimos gateway" section)
+        - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with, generated from the running dimos
+        - GET /active/modules: lists the running blueprint's modules and their RPCs, which the page calls over zenoh
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
-        - POST /ui/notifications
+        - POST /ui/notifications: shows the person a Desktop notification on a click
   - http-client@1.0.0:
       provider: dim-controller
       endpoints:
-        - GET api/status
+        - GET api/status: shows calling another app's public endpoint
+  # what the page may do on zenoh, as zenoh's ACL config (the topic boxes take any topic of these types)
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
       read:
-        - id: odom-and-camera
-          messages:
-            - declare_subscriber
-            - put
-          key_exprs:
-            - dimos/**/geometry_msgs.PoseStamped
-            - dimos/**/sensor_msgs.Image
+        # dimos.yaml has odom and camera as one rule (id odom-and-camera); an encoding is per rule, so two here
+        - id: odom
+          messages: [declare_subscriber, put] # subscribe, and receive its samples
+          key_exprs: ["dimos/**/geometry_msgs.PoseStamped"]
           permission: allow
+          encoding: !encoding msgs.geometry_msgs.PoseStamped
+        # the bus carries LCM Images; the gateway hands the page an H.264 track instead (its dimos_lcm_image
+        # encoding, dimos.CameraH264)
+        - id: camera
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/**/sensor_msgs.Image"]
+          permission: allow
+          encoding: !encoding msgs.sensor_msgs.Image
+        # app.call(): every run serves its RPCs under a random hex, so all of dimos/rpc/**. Queries carry a
+        # dimos.RpcCall's arguments and replies the return value, both CBOR; which RPC is the module's own contract
         - id: rpc
-          messages:
-            - query
-            - reply
-          key_exprs:
-            - dimos/rpc/**
+          messages: [query, reply]
+          key_exprs: ["dimos/rpc/**"]
           permission: allow
+          encoding: !encoding cbor
       write:
         - id: drive
-          messages:
-            - put
-          key_exprs:
-            - dimos/**/geometry_msgs.Twist
+          messages: [put] # the cmd_vel publisher (and its deadman)
+          key_exprs: ["dimos/**/geometry_msgs.Twist"]
           permission: allow
+          encoding: !encoding msgs.geometry_msgs.Twist
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

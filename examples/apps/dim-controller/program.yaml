@@ -1,4 +1,6 @@
-# Controller: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Controller: a DimOS Desktop app (Rust server + plain-JS page) to drive the running robot while watching its live 3D
+# view and cameras, record it to mcap, and annotate the view.
+# Converted from its dimos.yaml (spec v1.9).
 
 name: dim-controller
 version: 0.4.56
@@ -6,9 +8,11 @@ follows:
   - desktop-app@1.0.0:
       title: Controller
       icon: icon.svg
-      theme: 2
+      theme: 2 # /theme.css without the old short names: only --dimos-desktop--… variables
       serves:
         server: dimos-app-server
+      # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that can't
+      # resolve one says so in this app's own log
       env:
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.name: names this install in its links
@@ -287,6 +291,13 @@ follows:
                 schema:
                   type: string
                 description: the file name, as GET api/recorder lists it under files
+            # not in dimos.yaml's OpenAPI (it says the body in description only): added to carry the body's encoding
+            responses:
+              "200":
+                description: the recording's bytes
+                content:
+                  application/octet-stream:
+                    x-encoding: !encoding Mcap
         /api/annotations:
           delete:
             summary: Remove every annotation. Returns {removed} (how many were removed).
@@ -698,6 +709,10 @@ follows:
             x-when: you want to add a picture to the snapshot gallery
             requestBody:
               content:
+                # the body is the PNG (image/png, added here to carry its encoding); dimos.yaml's application/json entry
+                # below really lists the query parameters, as the server's route table turns every param into a body field
+                image/png:
+                  x-encoding: !encoding Png
                 application/json:
                   schema:
                     properties:
@@ -731,6 +746,13 @@ follows:
                 schema:
                   type: string
                 description: the snapshot's name, as GET api/snapshots lists it
+            # not in dimos.yaml's OpenAPI (it says the body in description only): added to carry the body's encoding
+            responses:
+              "200":
+                description: the PNG
+                content:
+                  image/png:
+                    x-encoding: !encoding Png
         /api/layout:
           get:
             description: "The page's layout: desktop and phone (each kind of page's arrangement: stage = the main view's panel, left
@@ -900,17 +922,19 @@ follows:
                       - longitude
                       - timestamp
                     type: object
+  # what the page does on the bus: all of it, as before (every stream it shows or drives); the RPCs it calls are listed
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: allow
       read:
+        # the arm planner's RPCs (frontend/src/core/planner.ts, dim-app's app.call): the Coordinators for its address,
+        # then the ManipulationModule's methods; an address holds its run's random hex, so no narrower key holds.
+        # Queries carry a dimos.RpcCall's arguments and replies the return value, both CBOR
         - id: rpc
-          messages:
-            - query
-            - reply
-          key_exprs:
-            - dimos/rpc/**
+          messages: [query, reply]
+          key_exprs: ["dimos/rpc/**"]
           permission: allow
+          encoding: !encoding cbor
   - nix-package@1.0.0:
       packages:
         aarch64-darwin: packages.aarch64-darwin.dimosApp
@@ -919,11 +943,13 @@ follows:
         aarch64-linux: packages.aarch64-linux.dimosApp
       executables:
         dimos-app-server: bin/dimos-app-server
+      # Desktop's nix builds of this app pull from these caches (CI fills them)
       caches:
         - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
           key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
         - url: https://dimos-desktop.cachix.org
           key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+      # Linux builds pushed to the caches (the -linux ones cross-built on a Mac), so a Linux machine downloads them
       prebuilt:
         aarch64-linux:
           - packages.aarch64-linux.dimosApp
@@ -931,6 +957,11 @@ follows:
         x86_64-linux:
           - packages.x86_64-linux.dimosApp
           - packages.aarch64-darwin.dimosApp-x86_64-linux
+encodings:
+  # GET api/recorder/files/{name}
+  Mcap: { use: { path: mcap-1.0.0.yaml, sha256: 77075a91a8a041db6bf2836239dbfddad555700e572e8d7a879638a79aa86ec7 } }
+  # GET api/snapshots/{name}, POST api/snapshots
+  Png: { use: { path: png-1.0.0.yaml, sha256: 434e28c87c2a9a59e0e48e79398c23d70113af74afc63c18b453fb1e2d13131c } }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

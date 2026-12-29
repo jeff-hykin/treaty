@@ -1,0 +1,121 @@
+# WebcamModule (dimos packages/dimos-hardware/python/dimos/hardware/sensors/camera/module.py, with WebcamConfig from
+# camera/webcam.py). Publishes an OpenCV camera's frames as RGB images, plus its calibration and two transforms
+# once a second.
+
+name: webcam
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: WebcamModule
+      runs: { python: "dimos.hardware.sensors.camera.module:WebcamModule" }
+      outputs:
+        color_image:
+          encoding: !encoding CameraImage
+          description: >-
+            every frame the camera delivers (hardware.fps is a request the driver may not honour); when frequency > 0,
+            only the sharpest frame of each 1/frequency window
+          rate_hz: 15
+        camera_info:
+          encoding: !encoding CameraCalibration
+          description: hardware.camera_info, re-stamped with the current time
+          rate_hz: 1
+        tf:
+          encoding: !encoding msgs.tf2_msgs.TFMessage
+          description: "config.transform (base_link -> camera_link) and camera_link -> camera_optical; nothing when transform is null"
+          rate_hz: 1
+      config: !encoding Config
+
+  - dimos-tf-module@1.0.0:
+      module: WebcamModule
+      # transform.frame_id / child_frame_id may rename base and camera; optical is fixed in the code
+      frames_local: { base: base_link, camera: camera_link, optical: camera_optical }
+      edges:
+        - [base, camera]
+        - [camera, optical]
+
+encodings:
+  # OpenCV's BGR frame converted to rgb8; frame_id is "camera_optical", or "<hardware.frame_id_prefix>/camera_optical"
+  CameraImage:
+    - msgs.sensor_msgs.Image
+    - at: [encoding]
+      encodings: { use: json-schema, schema: { const: rgb8 } }
+    - at: [header, frame_id]
+      encodings: OpticalFrameId
+  CameraCalibration:
+    - msgs.sensor_msgs.CameraInfo
+    - at: [header, frame_id]
+      encodings: OpticalFrameId
+  OpticalFrameId:
+    use: json-schema
+    schema: { type: string, pattern: "^([^/]+/)*camera_optical$" }
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          # declared but never read: the frames come from transform and hardware.frame_id_prefix
+          frame_id: { type: string, default: camera_link }
+          # the camera's mount on the robot, published as tf; null publishes no tf at all
+          transform:
+            oneOf:
+              - type: "null"
+              - $ref: "#/$defs/transform"
+            default:
+              translation: { x: 0.0, y: 0.0, z: 0.0 }
+              rotation: { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+              frame_id: base_link
+              child_frame_id: camera_link
+          hardware: { $ref: "#/$defs/webcam" }
+          # Hz; 0 publishes every frame, otherwise the sharpest frame per 1/frequency seconds
+          frequency: { type: number, minimum: 0, default: 0.0 }
+        $defs:
+          vector3:
+            type: object
+            required: [x, y, z]
+            properties: { x: { type: number }, y: { type: number }, z: { type: number } }
+          transform:
+            type: object
+            required: [translation, rotation, frame_id, child_frame_id]
+            properties:
+              translation: { $ref: "#/$defs/vector3" }
+              rotation:
+                type: object
+                required: [x, y, z, w]
+                properties: { x: { type: number }, y: { type: number }, z: { type: number }, w: { type: number } }
+              frame_id: { type: string }
+              child_frame_id: { type: string }
+          webcam:
+            type: object
+            additionalProperties: false
+            properties:
+              # an OpenCV index, or a device path like /dev/v4l/by-id/...; a numeric string is read as an index
+              camera_index: { type: [integer, string], default: 0 }
+              width: { type: integer, default: 640 }
+              height: { type: integer, default: 480 }
+              # requested from the driver; 0 leaves the driver's rate
+              fps: { type: number, default: 15.0 }
+              # sensor_msgs CameraInfo's fields; the default is an empty CameraInfo
+              camera_info:
+                type: object
+                properties:
+                  height: { type: integer }
+                  width: { type: integer }
+                  distortion_model: { type: string }
+                  D: { type: array, items: { type: number } }
+                  K: { type: array, items: { type: number }, minItems: 9, maxItems: 9 }
+                  R: { type: array, items: { type: number }, minItems: 9, maxItems: 9 }
+                  P: { type: array, items: { type: number }, minItems: 12, maxItems: 12 }
+                default: {}
+              frame_id_prefix: { type: [string, "null"], default: null }
+              # a side-by-side stereo camera: keep only this half of each frame
+              stereo_slice: { enum: [left, right, null], default: null }
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }
+  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: cd1b8f84456fb71a4b82936fe08dc600f01c89019d90aaa1a2622a5d74d4fe15 }

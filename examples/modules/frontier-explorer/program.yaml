@@ -1,0 +1,110 @@
+# WavefrontFrontierExplorer (dimos packages/dimos-navigation/python/dimos/navigation/experimental/frontier_exploration/
+# wavefront_frontier_goal_selector.py). Picks the next unexplored frontier of a costmap and sends it to the navigator
+# as a goal, waits for goal_reached (or goal_timeout), and repeats until no frontier is left.
+
+name: frontier-explorer
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: WavefrontFrontierExplorer
+      runs: { python: "dimos.navigation.experimental.frontier_exploration.wavefront_frontier_goal_selector:WavefrontFrontierExplorer" }
+      inputs:
+        global_costmap:
+          encoding: !encoding msgs.nav_msgs.OccupancyGrid
+          description: the map frontiers are searched in; the latest one is used, inflated by 0.25 m
+        odom:
+          encoding: !encoding msgs.geometry_msgs.PoseStamped
+          description: the robot's pose in the costmap's frame; only x and y are used
+        goal_reached:
+          encoding: !encoding msgs.std_msgs.Bool
+          description: true when the navigator reached the last goal_request
+          optional: true
+        explore_cmd:
+          encoding: !encoding msgs.std_msgs.Bool
+          description: true starts exploring, like the explore rpc
+          optional: true
+        stop_explore_cmd:
+          encoding: !encoding msgs.std_msgs.Bool
+          description: true stops exploring, like the stop_exploration rpc
+          optional: true
+        stop_movement:
+          encoding: !encoding msgs.std_msgs.Bool
+          description: teleop's stop; true stops exploring
+          optional: true
+      outputs:
+        goal_request:
+          encoding: !encoding WorldGoal
+          description: >-
+            the next frontier (z 0, no rotation), one per goal reached or timed out; on stop, the robot's own pose,
+            so it stops where it is
+      config: !encoding Config
+      rpcs:
+        explore:
+          description: start exploring in a background thread; false when already exploring
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+        stop_exploration:
+          description: stop exploring and send the robot's pose as the goal; false when not exploring
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+        is_exploration_active:
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+      skills:
+        # @skill(uses=[movement], lifecycle="background"): holds the movement capability until end_exploration or
+        # until exploring ends by itself
+        begin_exploration:
+          description: Command the robot to move around and explore the area. Cancelled with end_exploration.
+          args: !encoding SkillNoArgs
+          returns: !encoding dimos.Str
+        end_exploration:
+          description: Cancel the exploration. The robot will stop moving and remain where it is.
+          args: !encoding SkillNoArgs
+          returns: !encoding dimos.Str
+
+encodings:
+  WorldGoal:
+    - msgs.geometry_msgs.PoseStamped
+    - at: [header, frame_id]
+      encodings: { use: json-schema, schema: { const: world } }
+  # the MCP server calls a skill with the agent's arguments plus _mcp_context, which the @skill wrapper takes off
+  SkillNoArgs:
+    - cbor
+    - use: dimos.RpcCall
+      params: [{ _mcp_context: { default: null } }]
+    - at: [_mcp_context]
+      encodings: McpContext
+  McpContext:
+    use: cddl
+    rule: "null / { meta: { * tstr => any }, ? progress_token: tstr / int, ? acquire_token: tstr }"
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          # metres; smaller frontiers are ignored
+          min_frontier_perimeter: { type: number, default: 0.5 }
+          # costmap cost at or above which a cell is an obstacle
+          occupancy_threshold: { type: integer, default: 99 }
+          # metres from obstacles that scores as safe
+          safe_distance: { type: number, default: 3.0 }
+          # metres; frontiers about this far from the robot score highest
+          lookahead_distance: { type: number, default: 5.0 }
+          # metres; frontiers this close to an explored goal score lower
+          max_explored_distance: { type: number, default: 10.0 }
+          # fraction of new known cells needed to keep exploring (0.03 = 3%)
+          info_gain_threshold: { type: number, default: 0.03 }
+          # consecutive goals without that gain before exploring stops
+          num_no_gain_attempts: { type: integer, default: 2 }
+          # seconds to wait for goal_reached before picking the next frontier anyway
+          goal_timeout: { type: number, default: 15.0 }
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

@@ -1,4 +1,7 @@
-# Office: converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+# Office: a static DimOS Desktop page, an isometric office where robots are selected like Sims and tasked through pie
+# menus; the running blueprint's robot joins it as LIVE.
+# Converted from its dimos.yaml (spec v1.5; the app's contract with Desktop:
+# https://github.com/jeff-hykin/dimos-desktop-mirror/blob/main/docs/create-apps/index.md).
 
 name: dim-office
 version: 0.4.0
@@ -6,37 +9,52 @@ follows:
   - desktop-app@1.0.0:
       title: Office
       icon: icon.svg
+      # no env: a static app has no server, so it reads none of DIMOS_APP
       serves: static
   - http-client@1.0.0:
       provider: "@dimos-gateway"
       endpoints:
-        - GET /active
-        - GET /catalog/blueprints/{name}
-        - GET /msgs.js
+        - GET /active: the running blueprint, whose robot joins the office as LIVE
+        - GET /catalog/blueprints/{name}: its streams, which topics are its odom, goal input, cmd_vel and camera
+        - GET /msgs.js: the codec DimApp decodes and encodes dimos's zenoh samples with
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
-        - GET /management/gateways/zenoh
+        - GET /management/gateways/zenoh: dim-app's zenoh client, where the zenoh-gateway and this app's namespace are
+  # what the page does on zenoh (topic names come from the blueprint): the live robot's odom and camera in; its nav
+  # goals and key driving out. dimos.yaml has one read rule (odom-and-camera) and one write rule (goals-and-drive);
+  # an encoding is per rule, so each is two here.
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
       read:
-        - id: odom-and-camera
-          messages:
-            - declare_subscriber
-            - put
-          key_exprs:
-            - dimos/**/geometry_msgs.PoseStamped
-            - dimos/**/sensor_msgs.Image
+        - id: odom
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/**/geometry_msgs.PoseStamped"]
           permission: allow
+          encoding: !encoding msgs.geometry_msgs.PoseStamped
+        # the bus carries LCM Images; the gateway hands the page an H.264 track instead (its dimos_lcm_image
+        # encoding, dimos.CameraH264)
+        - id: camera
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/**/sensor_msgs.Image"]
+          permission: allow
+          encoding: !encoding msgs.sensor_msgs.Image
       write:
-        - id: goals-and-drive
-          messages:
-            - put
-          key_exprs:
-            - dimos/**/geometry_msgs.PoseStamped
-            - dimos/**/geometry_msgs.Twist
+        # nav goals, to the blueprint's goal input (goal_request, goal_pose, ...)
+        - id: goals
+          messages: [put]
+          key_exprs: ["dimos/**/geometry_msgs.PoseStamped"]
           permission: allow
+          encoding: !encoding msgs.geometry_msgs.PoseStamped
+        # key driving, to its velocity input (cmd_vel; tele_cmd_vel on a Go2)
+        - id: drive
+          messages: [put]
+          key_exprs: ["dimos/**/geometry_msgs.Twist"]
+          permission: allow
+          encoding: !encoding msgs.geometry_msgs.Twist
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

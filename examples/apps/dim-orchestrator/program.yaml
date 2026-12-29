@@ -1,4 +1,7 @@
-# Orchestrator: converted from dimos.yaml (spec v1.10) by scripts/dimos_yaml_to_program.js
+# Orchestrator: a static DimOS Desktop page that watches a dimos Orchestrator run (its state machine, blackboard and
+# timeline), read-only.
+# Converted from its dimos.yaml (spec v1.10; the app's contract with Desktop:
+# https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/apps.md).
 
 name: dim-orchestrator
 version: 0.1.0
@@ -67,29 +70,31 @@ follows:
   - http-client@1.0.0:
       provider: "@dimos-gateway"
       endpoints:
-        - GET active/modules
+        - GET active/modules: finds the running orchestrators (modules whose class is Orchestrator)
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
-        - GET management/gateways/zenoh
+        - GET management/gateways/zenoh: dim-app's zenoh client, where the zenoh-gateway and this app's namespace are
+  # what the page does on zenoh: follow orchestrator_state, and ask for it on orchestrator_state_request
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
       read:
+        # each step of the run, as JSON text (the definition, active nodes, blackboard and calls)
         - id: state
-          messages:
-            - declare_subscriber
-            - put
-          key_exprs:
-            - dimos/orchestrator_state/std_msgs.String
+          messages: [declare_subscriber, put]
+          key_exprs: ["dimos/orchestrator_state/std_msgs.String"]
           permission: allow
+          encoding: !encoding [msgs.std_msgs.String, { at: [data], encodings: json }]
       write:
+        # always true: publish the state now, rather than at the next step
         - id: state-request
-          messages:
-            - put
-          key_exprs:
-            - dimos/orchestrator_state_request/std_msgs.Bool
+          messages: [put]
+          key_exprs: ["dimos/orchestrator_state_request/std_msgs.Bool"]
           permission: allow
+          encoding: !encoding [msgs.std_msgs.Bool, { at: [data], encodings: { use: json-schema, schema: { const: true } } }]
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

@@ -1,0 +1,4 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  A PNG image (www.w3.org/TR/png): the 8-byte signature 89 50 4E 47 0D 0A 1A 0A, then chunks.

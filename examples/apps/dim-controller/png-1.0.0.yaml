@@ -1,0 +1,4 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  One PNG image (https://www.w3.org/TR/png-3/): the signature `89 50 4E 47 0D 0A 1A 0A`, then chunks from IHDR to IEND.

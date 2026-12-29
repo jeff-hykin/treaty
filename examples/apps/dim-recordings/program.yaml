@@ -1,4 +1,6 @@
-# Recordings: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Recordings: list, play back, rename, convert, transfer and upload dimos recordings (.db / .mcap) (a Deno server +
+# web pages).
+# Converted from dimos.yaml spec v1.9 by scripts/dimos_yaml_to_program.js, then refined by hand.
 
 name: dim-recordings
 version: 0.5.2
@@ -10,12 +12,16 @@ follows:
       serves:
         server: dimos-app-server
       env:
+        # what this server reads of DIMOS_APP (backend/config.ts, recordings/cloud_preview.ts); `app check` says
+        # when Desktop doesn't set one, and a launch that can't resolve one says so in this app's log
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.name: names this install in its own links and notifications
         DIMOS_APP.dataDir: its own folder, for the thumbnail cache and settings
         DIMOS_APP.desktopUrl: Desktop's loopback origin, which the gateway is asked through
         DIMOS_APP.dimosDir: the dimos checkout a cloud preview renders with
         DIMOS_APP.dimosPython: the python that checkout's venv provides
+        # the last resort only: GET /history/recordings above is the answer, and this is what is used when the
+        # gateway can't be reached (config.ts gatewayRecordingsDir)
         DIMOS_APP.recordingsDir:
           required: false
           description: where recordings go when the gateway is down
@@ -35,14 +41,18 @@ follows:
         - POST /cloud/uploads
         - DELETE /cloud/uploads
         - GET /cloud/account
+        # where recordings go: the gateway's one answer, which is also every run's --record-dir (backend/config.ts)
         - GET /history/recordings
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
         - POST /ui/apps/{pkg}/open
         - GET /info/apps
+        # a plugged-in drive's "Transfer recordings" notification
         - POST /ui/notifications
+        # dim-app's frontend_publish.js (backend): state changes and events to the page
         - POST /ui/apps/{pkg}/frontend/{topic}
+        # dim-app's zenoh.js (the page's zenoh connection): where the zenoh-gateway and this app's namespace are
         - GET /management/gateways/zenoh
   - http-client@1.0.0:
       provider: dim-map-builder
@@ -59,19 +69,21 @@ follows:
       info:
         title: Recordings
         version: 1.0.0
-        description: "Recordings: the robot recordings in Desktop's recordings folder (.db memory2 SQLite, .mcap, and the .rrd
-          files made from them): list and sort them, inspect their streams and tf tree, keep notes, preview their main
-          camera, rename, delete, duplicate, convert between formats, open them (Replayer, Map Editor, Foxglove, Rerun),
-          upload them to the Dimensional cloud, and bring recordings in from a plugged-in USB drive (GET api/drives,
-          POST api/drives/transfer). GET api/recordings is the overview."
+        description: >-
+          Recordings: the robot recordings in Desktop's recordings folder (.db memory2 SQLite, .mcap, and the .rrd files
+          made from them): list and sort them, inspect their streams and tf tree, keep notes, preview their main camera,
+          rename, delete, duplicate, convert between formats, open them (Replayer, Map Editor, Foxglove, Rerun), upload
+          them to the Dimensional cloud, and bring recordings in from a plugged-in USB drive (GET api/drives, POST
+          api/drives/transfer). GET api/recordings is the overview.
         x-when: you need to browse, convert, open or upload robot recordings
       paths:
         /api/recordings:
           get:
-            description: "The recordings folder: each .db/.mcap recording (name, size, duration, when recorded, a stream summary,
+            description: >-
+              The recordings folder: each .db/.mcap recording (name, size, duration, when recorded, a stream summary,
               how many warnings, note, preview state, what can open it, the .rrd files made from it) and standalone .rrd
               files, sorted and in date sections (Today, Yesterday, This week, Last week, This month, then by month)
-              when sorted by date"
+              when sorted by date
             x-dimos-role: context
             parameters:
               - name: sort
@@ -93,12 +105,15 @@ follows:
                 in: query
                 schema:
                   type: string
-                description: the extra folders to scan too, a JSON array of paths (~ is expanded); they stay the extra folders until the
-                  next call that gives them (the page keeps its list in its own storage and sends it with each list)
+                description: >-
+                  the extra folders to scan too, a JSON array of paths (~ is expanded); they stay the extra folders
+                  until the next call that gives them (the page keeps its list in its own storage and sends it with each
+                  list)
         /api/extra-dirs:
           put:
-            description: "Scan these folders too, besides the shared recordings folder (what the page's Settings sets; it keeps the
-              list itself): each folder's path, how many recordings it holds, or why it couldn't be read"
+            description: >-
+              Scan these folders too, besides the shared recordings folder (what the page's Settings sets; it keeps the
+              list itself): each folder's path, how many recordings it holds, or why it couldn't be read
             requestBody:
               content:
                 application/json:
@@ -114,22 +129,24 @@ follows:
                       - dirs
         /api/recordings/{id}:
           get:
-            description: "One recording in full: the list fields plus its inspection: every stream's type, encoding, count, rate
+            description: >-
+              One recording in full: the list fields plus its inspection: every stream's type, encoding, count, rate
               (hz), p99 and largest gap, the tf frame tree (edges with rate and first/last time, roots, frames with two
               parents) — what `dtk data summary` prints — and warnings (kind, message, detail, stream/frame, at =
               seconds in): a broken tf tree (two parents, cycle, separate trees, a stream's frame tf never publishes,
               transforms that stop early or start late) and streams with outlier gaps, a rate drop, or a late start /
               early stop. The inspection is null while a file over 512 MB is still being read in the background (the
-              list's `inspected` says when)"
+              list's `inspected` says when)
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
           delete:
-            description: Delete a recording file (permanent; the page asks first). A symlinked recording loses only the link. Its
+            description: >-
+              Delete a recording file (permanent; the page asks first). A symlinked recording loses only the link. Its
               .rrd files stay
             parameters:
               - name: id
@@ -137,17 +154,24 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/thumbnail:
           get:
-            summary: "The preview sprite: its frames side by side (a jpeg; frame count and size in the list's `thumbnail`)"
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the body's format is stated
+            responses:
+              "200":
+                description: the sprite
+                content:
+                  image/jpeg:
+                    x-encoding: !encoding Jpeg
+            summary: 'The preview sprite: its frames side by side (a jpeg; frame count and size in the list''s `thumbnail`)'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/note:
           put:
             summary: Set the recording's note (kept in this app's data, not in the file; empty text clears it)
@@ -168,10 +192,11 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/rename:
           post:
-            description: Rename a recording (the extension stays; its SQLite sidecars and same-name .rrd follow it, and so does its
+            description: >-
+              Rename a recording (the extension stays; its SQLite sidecars and same-name .rrd follow it, and so does its
               note)
             requestBody:
               content:
@@ -190,7 +215,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/duplicate:
           post:
             summary: Copy a recording next to itself ("<name> copy.db", or `name`)
@@ -202,18 +227,19 @@ follows:
                     properties:
                       name:
                         type: string
-                        description: "the copy's name (default: \"<name> copy\")"
+                        description: 'the copy''s name (default: "<name> copy")'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/convert:
           post:
-            description: Convert a .db or .mcap to another format with dtk (to = db | mcap | rrd); the new file lands next to it (an
-              .rrd under the same name, so it lists with it). Returns a job; follow it with GET api/jobs/{job}
+            description: >-
+              Convert a .db or .mcap to another format with dtk (to = db | mcap | rrd); the new file lands next to it
+              (an .rrd under the same name, so it lists with it). Returns a job; follow it with GET api/jobs/{job}
             requestBody:
               content:
                 application/json:
@@ -231,10 +257,10 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/jobs:
           get:
-            summary: "Conversion jobs, newest first: state, progress (0..1), the converter's last line, the result's path"
+            summary: 'Conversion jobs, newest first: state, progress (0..1), the converter''s last line, the result''s path'
         /api/jobs/{job}:
           get:
             summary: One conversion job
@@ -256,10 +282,11 @@ follows:
                 description: job id
         /api/recordings/{id}/open:
           post:
-            description: "Open a recording: target = replayer (this app's player), map-editor (the dim-map-builder app, when
+            description: >-
+              Open a recording: target = replayer (this app's player), map-editor (the dim-map-builder app, when
               installed), foxglove (when installed, for an .mcap whose image/point cloud/camera_info channels are CDR),
               rerun (an .rrd: the Rerun app, else the rerun viewer). The list's `opens` says which are available and why
-              not"
+              not
             requestBody:
               content:
                 application/json:
@@ -271,8 +298,9 @@ follows:
                         description: replayer | map-editor | foxglove | rerun
                       show:
                         type: boolean
-                        description: switch Desktop's window to the app that opened it (default true); false = load only, the answer's `app`
-                          says which
+                        description: >-
+                          switch Desktop's window to the app that opened it (default true); false = load only, the
+                          answer's `app` says which
                     required:
                       - target
             parameters:
@@ -281,7 +309,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/reveal:
           post:
             summary: Show the file in Finder (macOS) or the file manager (Linux), on the machine running Desktop
@@ -291,7 +319,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/path:
           get:
             summary: The recording's absolute path (what the page's Copy path copies)
@@ -301,10 +329,11 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/upload:
           post:
-            description: Upload a recording to the Dimensional cloud (Desktop's /gateways/dimos/cloud/uploads; queues until logged
+            description: >-
+              Upload a recording to the Dimensional cloud (Desktop's /gateways/dimos/cloud/uploads; queues until logged
               in). Follow it with GET api/uploads; when done the row carries `uploaded.link`
             parameters:
               - name: id
@@ -312,13 +341,14 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/reupload:
           post:
-            description: "Upload an already uploaded recording again, as name.v2.mcap (then v3, ...; a name.v2 goes up as v3),
+            description: >-
+              Upload an already uploaded recording again, as name.v2.mcap (then v3, ...; a name.v2 goes up as v3),
               keeping the earlier upload. The row's `uploaded` says whether it changed since (`changed`, by its topic
               summary: each stream's name, type, count and first/last time; `changes` lists what moved) and what it
-              would be called (`nextName`). An unchanged one needs force: true"
+              would be called (`nextName`). An unchanged one needs force: true
             requestBody:
               content:
                 application/json:
@@ -334,22 +364,24 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/recordings/{id}/cloud-preview:
           post:
-            description: "TEMPORARY: build an uploaded .mcap's console preview here and send it to the cloud (finished .mcap uploads
-              get one on their own; this is for ones from before)"
+            description: >-
+              TEMPORARY: build an uploaded .mcap's console preview here and send it to the cloud (finished .mcap uploads
+              get one on their own; this is for ones from before)
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/uploads:
           get:
-            description: "The uploads tray: each upload's state, phase, bytes, rate and ETA, link when done; whether it waits for
-              login; the cloud account"
+            description: >-
+              The uploads tray: each upload's state, phase, bytes, rate and ETA, link when done; whether it waits for
+              login; the cloud account
         /api/uploads/{upload}:
           delete:
             summary: Cancel a queued or running upload, or remove a finished one from the tray
@@ -372,19 +404,28 @@ follows:
                 description: upload id
         /api/thumbnails:
           get:
-            description: "The preview job: which recording it's working on, and the last results with their wall and CPU time (it
-              runs one recording at a time in a child process under nice -n 19 and ionice)"
+            description: >-
+              The preview job: which recording it's working on, and the last results with their wall and CPU time (it
+              runs one recording at a time in a child process under nice -n 19 and ionice)
         /api/drives:
           get:
-            description: "Plugged-in removable drives (USB sticks, SD cards) that have recordings on them: each drive's name, mount,
+            description: >-
+              Plugged-in removable drives (USB sticks, SD cards) that have recordings on them: each drive's name, mount,
               free space and its .mcap / .db files (path, size, modified, preview state), plus the recordings folder's
-              free space and the transfers so far"
+              free space and the transfers so far
             x-dimos-role: context
         /api/drives/rescan:
           post:
             summary: Look for drives again and re-read the recordings on each
         /api/drives/thumbnail:
           get:
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the body's format is stated
+            responses:
+              "200":
+                description: the sprite
+                content:
+                  image/jpeg:
+                    x-encoding: !encoding Jpeg
             summary: A drive recording's preview sprite (a jpeg, like api/recordings/{id}/thumbnail)
             parameters:
               - name: path
@@ -395,7 +436,8 @@ follows:
                 description: the file's path on the drive
         /api/drives/transfer:
           post:
-            description: Copy or move recordings from a plugged-in drive into the recordings folder. Never overwrites (a taken name
+            description: >-
+              Copy or move recordings from a plugged-in drive into the recordings folder. Never overwrites (a taken name
               becomes "name 2"), refuses when there isn't room, and runs one file at a time; returns the transfers,
               which GET api/drives follows
             requestBody:
@@ -447,26 +489,28 @@ follows:
                       - name
         /api/replay/{id}:
           get:
-            description: "The Replayer's view of a recording: start/end, every stream (type, kind: image | cloud | tf | pose | info
-              | other, count, first/last time), scrubbing-thumbnail progress, and the playhead of each page playing it"
+            description: >-
+              The Replayer's view of a recording: start/end, every stream (type, kind: image | cloud | tf | pose | info
+              | other, count, first/last time), scrubbing-thumbnail progress, and the playhead of each page playing it
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/replay/{id}/timeline:
           get:
-            description: "Per-stream message density for the timeline rows: the recording's span cut into `bins` equal slices and
-              each stream's message count per slice (ticks), plus its exact times when it has at most `exact` messages"
+            description: >-
+              Per-stream message density for the timeline rows: the recording's span cut into `bins` equal slices and
+              each stream's message count per slice (ticks), plus its exact times when it has at most `exact` messages
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: bins
                 in: query
                 schema:
@@ -489,20 +533,22 @@ follows:
                 description: "window end (recording time, seconds; default: the end)"
         /api/replay/{id}/ws:
           get:
-            description: "The playback stream (a websocket the page opens): it sends {op:sub, id, stream, as: lcm | image | cloud |
+            description: >-
+              The playback stream (a websocket the page opens): it sends {op:sub, id, stream, as: lcm | image | cloud |
               header} and {op:at, t, mode: play | scrub | pause, seq}; the backend answers with what each stream has at
-              the playhead (binary: u32 header length, JSON header, payload) and {op:done, seq}"
+              the playhead (binary: u32 header length, JSON header, payload) and {op:done, seq}
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/replay/{id}/control:
           post:
-            description: "Drive the Replayer pages showing this recording: action = play | pause | seek (t: seconds since the
-              recording's start) | speed (speed: 0.25..8)"
+            description: >-
+              Drive the Replayer pages showing this recording: action = play | pause | seek (t: seconds since the
+              recording's start) | speed (speed: 0.25..8)
             x-dimos-role: context
             requestBody:
               content:
@@ -527,18 +573,28 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
         /api/replay/{id}/frame:
           get:
-            description: "One camera frame as an image (jpeg, or png for raw pixels): the stream's message at or before time t
-              (seconds since the start; default the first frame); without a stream, the main camera (color first)"
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the body's format is stated
+            responses:
+              "200":
+                description: the frame (jpeg, or png for raw pixels)
+                content:
+                  image/jpeg:
+                    x-encoding: !encoding Jpeg
+                  image/png:
+                    x-encoding: !encoding Png
+            description: >-
+              One camera frame as an image (jpeg, or png for raw pixels): the stream's message at or before time t
+              (seconds since the start; default the first frame); without a stream, the main camera (color first)
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: query
                 schema:
@@ -551,15 +607,16 @@ follows:
                 description: seconds since the start (default 0)
         /api/replay/{id}/message:
           get:
-            description: "One stream's message at or before time t (seconds since the start), decoded to JSON (long arrays
-              shortened): what the player shows for that stream at that moment"
+            description: >-
+              One stream's message at or before time t (seconds since the start), decoded to JSON (long arrays
+              shortened): what the player shows for that stream at that moment
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: query
                 schema:
@@ -573,15 +630,23 @@ follows:
                 description: seconds since the start (default 0)
         /api/replay/{id}/raw:
           get:
-            description: "One stream's message number `index`, its encoded bytes as published (a .db's lz4 framing undone; the
-              x-message-time header is its time): what the Replayer reads a robot's meshes from (file_info/**)"
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the body's format is stated
+            responses:
+              "200":
+                description: the message's bytes
+                content:
+                  application/octet-stream:
+                    x-encoding: !encoding RawMessage
+            description: >-
+              One stream's message number `index`, its encoded bytes as published (a .db's lz4 framing undone; the
+              x-message-time header is its time): what the Replayer reads a robot's meshes from (file_info/**)
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: query
                 schema:
@@ -592,18 +657,19 @@ follows:
                 in: query
                 schema:
                   type: number
-                description: the message's number in its stream, from 0
+                description: 'the message''s number in its stream, from 0'
         /api/replay/{id}/path:
           get:
-            description: "The whole route of a pose stream (nav_msgs Odometry / PoseStamped): up to maxPoints [t, x, y, z] in its
-              frame (what the player draws as the odometry path)"
+            description: >-
+              The whole route of a pose stream (nav_msgs Odometry / PoseStamped): up to maxPoints [t, x, y, z] in its
+              frame (what the player draws as the odometry path)
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: query
                 schema:
@@ -617,8 +683,9 @@ follows:
                 description: most points (default 4000)
         /api/recordings/{id}/streams/{stream}/rename:
           post:
-            description: "Rename a stream inside the recording, in place (a .db: ALTER TABLE; an .mcap: the chunk with its channel
-              record and the summary rewritten into a temp file beside it, then renamed over it). Players reload"
+            description: >-
+              Rename a stream inside the recording, in place (a .db: ALTER TABLE; an .mcap: the chunk with its channel
+              record and the summary rewritten into a temp file beside it, then renamed over it). Players reload
             requestBody:
               content:
                 application/json:
@@ -636,7 +703,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: path
                 required: true
@@ -645,15 +712,16 @@ follows:
                 description: stream (topic) name
         /api/recordings/{id}/streams/{stream}:
           delete:
-            description: Delete a stream and all its messages from the recording, in place (permanent; the page asks first). Players
-              reload
+            description: >-
+              Delete a stream and all its messages from the recording, in place (permanent; the page asks first).
+              Players reload
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: path
                 required: true
@@ -662,7 +730,8 @@ follows:
                 description: stream (topic) name
         /api/recordings/{id}/streams/{stream}/duplicate:
           post:
-            description: Copy a stream inside the same recording under a new name (default "<stream>_copy"), in place. Players
+            description: >-
+              Copy a stream inside the same recording under a new name (default "<stream>_copy"), in place. Players
               reload
             requestBody:
               content:
@@ -679,13 +748,17 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: "recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder's)"
+                description: 'recording id: its path inside the recordings folder (.extra/<hash>/<path> for an extra folder''s)'
               - name: stream
                 in: path
                 required: true
                 schema:
                   type: string
                 description: stream (topic) name
+  # dimos.yaml has no zenoh section, which Desktop (spec v1.2 on, src/manifest.rs) reads as no access at all: so the
+  # pages' subscription to this app's own frontend topics (<ns>/apps/<app>/frontend/**, what the server publishes
+  # with POST /ui/apps/{pkg}/frontend/{topic}) is refused. Kept as dimos.yaml has it; dim-world-builder grants
+  # its own with a read rule.
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
@@ -698,10 +771,10 @@ follows:
       executables:
         dimos-app-server: bin/dimos-app-server
       caches:
-        - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
-          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
-        - url: https://dimos-desktop.cachix.org
-          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+        - url: "https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev"
+          key: "dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk="
+        - url: "https://dimos-desktop.cachix.org"
+          key: "dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ="
       prebuilt:
         aarch64-linux:
           - packages.aarch64-linux.dimosApp
@@ -711,6 +784,10 @@ follows:
           - packages.x86_64-linux.dimosApp
           - packages.x86_64-linux.dimosApp-x86_64-linux
           - packages.aarch64-darwin.dimosApp-x86_64-linux
+encodings:
+  Jpeg: { use: { path: jpeg-1.0.0.yaml, sha256: ee0d211a02ab40596592929ccac5bb415f7321644203ebb554602b0354499d69 } }
+  Png: { use: { path: png-1.0.0.yaml, sha256: 6c738c8fb0e1aa726a70e0a7375d739f022157408170ce7e082b4bc799af2050 } }
+  RawMessage: { use: { path: raw-message-1.0.0.yaml, sha256: 8a95ee1053396b5b9a2fac78fc5d457cc2184f913b9de229e2f858f7da8dfb47 } }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

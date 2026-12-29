@@ -1,4 +1,9 @@
-# Example (Bun): converted from dimos.yaml (spec v1.5) by scripts/dimos_yaml_to_program.js
+# Example (Bun): a showcase DimOS Desktop app, a Bun server that publishes live data over zenoh (zenoh-bun) and a
+# dimos-react page with no build.
+# Converted from its dimos.yaml (spec v1.5; the app's contract with Desktop:
+# https://github.com/jeff-hykin/dimos-desktop-mirror/blob/main/docs/create-apps/index.md).
+# It calls Desktop's own API for nothing, so there is no @desktop-gateway http-client entry; @zenoh-gateway's range
+# (the zenoh-acl entry's gateway) also covers dimos-react finding it: GET /gateways/desktop/management/gateways/zenoh.
 
 name: dim-example-bun
 version: 0.3.0
@@ -8,6 +13,9 @@ follows:
       icon: icon.svg
       serves:
         server: dimos-app-server
+      # the values this server needs of Desktop's environment, keyed per value of DIMOS_APP rather than per variable
+      # (every app gets DIMOS_APP, so naming the variable says nothing). `app check` reports one Desktop doesn't set,
+      # and a launch that can't resolve one says so in the app's own log.
       env:
         DIMOS_APP.socket: the unix socket this server binds (--port stands in outside Desktop)
         DIMOS_APP.name: the name this app was installed under
@@ -17,34 +25,39 @@ follows:
         DIMOS_APP.zenohPrefix:
           required: false
           description: this app's own subtree of the namespace
+      # paths only this app's own pages may call
       private:
         - api/internal/*
+  # what the agent and other apps may call: an OpenAPI 3.1 document, its paths relative to the app
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
         title: Example (Bun)
-        version: 1.0.0
+        version: 1.0.0 # this API's version: major = breaking, minor = added
         description: "Example (Bun): a showcase dimOS app; its Bun server publishes live data over zenoh (zenoh-bun)"
         x-when: you want to check that the Bun example app's server is alive
       paths:
         /api/hello:
           get:
-            description: 'Who this app is and how its server is doing. Takes nothing; answers JSON: shape ("Bun"), app (its name),
+            description: >-
+              Who this app is and how its server is doing. Takes nothing; answers JSON: shape ("Bun"), app (its name),
               bun (the Bun version), uptimeS (seconds its server has been up), zenoh ("connected" or "unavailable"),
-              published (how many stats samples it has published on zenoh) and statsKey (the zenoh key it publishes on)'
+              published (how many stats samples it has published on zenoh) and statsKey (the zenoh key it publishes
+              on)
             x-when: you need to know whether the Bun example's server and zenoh are up
-            x-dimos-role: context
+            x-dimos-role: context # added to the agent's desktop_context() while the app is focused
+  # what the page may do on zenoh, as zenoh's ACL config (deny by default). The page only listens to its own server:
+  # <namespace>/apps/dim-example-bun/frontend/** (stats, echo, and dimos-react's url events).
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
       read:
+        # server/main.ts puts JSON.stringify'd objects: stats (its vitals, every 250 ms) and echo ({text, at})
         - id: own-frontend-topics
-          messages:
-            - declare_subscriber
-            - put
-          key_exprs:
-            - dimos-desktop/*/apps/dim-example-bun/frontend/**
+          messages: [declare_subscriber, put] # open the subscription, and receive its samples
+          key_exprs: ["dimos-desktop/*/apps/dim-example-bun/frontend/**"]
           permission: allow
+          encoding: !encoding json
   - nix-package@1.0.0:
       packages:
         aarch64-darwin: packages.aarch64-darwin.dimosApp

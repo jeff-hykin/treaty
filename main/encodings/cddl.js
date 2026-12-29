@@ -10,18 +10,38 @@ export default {
     name: "cddl",
     type: "schema-language",
     detailsSchema: {
-        oneOf: [
-            { type: "object", required: ["rule"], additionalProperties: false, properties: { rule: { type: "string" } } },
-            fileRefSchema,
-        ],
+        type: "object",
+        oneOf: [{ required: ["rule"] }, { required: ["path", "sha256"] }, { required: ["url", "sha256"] }],
+        additionalProperties: false,
+        properties: {
+            // a type expression, or a file of rules
+            rule: { type: "string" },
+            url: { type: "string" },
+            path: { type: "string" },
+            sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+            // other .cddl files whose rules this one uses
+            includes: { type: "array", items: fileRefSchema },
+            // the rule data must match (default: the first rule)
+            root: { type: "string" },
+        },
     },
     async load(details, context) {
         const { text, unchecked } = await loadDefinitionText(details, context, "rule")
         if (text == null) {
             return { unchecked }
         }
-        // an inline rule is a type expression; name it so it is the root rule
-        return { schema: CDDL.compile(details.rule != null ? `treaty-rule = ${text}` : text) }
+        const included = []
+        for (const include of details.includes ?? []) {
+            const loaded = await context.readRef(include)
+            if (loaded.bytes == null) {
+                return { unchecked: loaded.unchecked }
+            }
+            included.push(new TextDecoder().decode(loaded.bytes))
+        }
+        // an inline rule (or a chosen root) is named treaty-rule and put first, which makes it the root rule
+        const root = details.rule != null ? `treaty-rule = ${text}\n` : details.root ? `treaty-rule = ${details.root}\n` : ""
+        const own = details.rule != null ? "" : text
+        return { schema: CDDL.compile([root, own, ...included].join("\n")) }
     },
     parts() {
         return null

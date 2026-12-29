@@ -1,4 +1,5 @@
-# Map Editor: converted from dimos.yaml (spec v1.9) by scripts/dimos_yaml_to_program.js
+# Map Editor: build, clean, annotate and save a 3D voxel map of a robot's recording (a Rust server + web pages).
+# Converted from dimos.yaml spec v1.9 by scripts/dimos_yaml_to_program.js, then refined by hand.
 
 name: dim-map-builder
 version: 0.5.2
@@ -6,9 +7,12 @@ follows:
   - desktop-app@1.0.0:
       title: Map Editor
       icon: icon.svg
+      # reads only the --dimos-desktop--… theme variables, so Desktop serves /theme.css without the old short-name aliases
       theme: 2
       serves:
         server: dimos-app-server
+      # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
+      # can't resolve one says so in this app's own log
       env:
         DIMOS_APP.socket: the unix socket this server binds
         DIMOS_APP.name: names this install in its links
@@ -17,55 +21,71 @@ follows:
         DIMOS_APP.recordingsDir:
           required: false
           description: where recordings are read from when the gateway can't say
+      # what its server answers only its own pages (its paths: below are the public API)
       private:
         - api/state/*
         - api/captures/*
         - api/sessions/*
         - api/ui/*
         - api/events/*
-        - GET api/browse
-        - PUT api/import
+        - GET api/browse # the Open panel's file browser: lists any folder on this machine
+        - PUT api/import # a recording dropped on the page, streamed into the path Desktop handed out
   - http-client@1.0.0:
       provider: "@dimos-gateway"
+      # The installed dimos's gateway: where recordings live, and Dimensional cloud (logging in is Desktop's Settings →
+      # Dimensional account). The cloud routes need a Desktop with cloud uploads; an older Desktop doesn't serve them, so
+      # it won't install this version.
       endpoints:
+        # the recordings folder ({ path }): the one authority on where recordings live, asked at startup
+        # (server/src/main.rs), with DIMOS_APP's recordingsDir as the answer when this can't be reached
         - GET /history/recordings
+        # who is logged in, and queue uploads of the recording
         - GET /cloud/account
         - GET /cloud/uploads
         - POST /cloud/uploads
         - DELETE /cloud/uploads
+  # Desktop's shared recordings folder: the recording picker lists it and reads each recording's streams; a dropped
+  # recording gets a free path in it.
   - http-client@1.0.0:
       provider: "@desktop-gateway"
       endpoints:
         - GET /recordings
         - GET /recordings/{id}
         - POST /recordings
+        # notifications (dim-app notify.js), with this app's icon as the default
         - POST /ui/notifications
         - GET /info/apps/{pkg}/icon
+        # page errors → Desktop's error feed (core/errors.js)
         - POST /ui/errors
+        # dim-app desktop.js: is the app an AppButton opens installed
         - GET /info/apps
+        # the dim-app SDK's zenoh client finds the zenoh bridge and this app's namespace here
         - GET /management/gateways/zenoh
+        # the backend's job/session events relay to the page through Desktop (server/src/desktop.rs)
         - POST /ui/apps/{pkg}/frontend/{topic}
   - http-api@1.0.0:
       openapi: 3.1.0
       info:
         title: Map Editor
         version: 1.0.0
-        description: "Map Editor: build, clean, annotate and save a 3D voxel map of a robot's recording, in the 'map' frame:
-          meters, +z up, the floor of the main storey near z = 0 once levelled. Session routes take {id}: `current` is
-          the recording open in the page. Workflow: GET api/view (where the user is looking + a labelled screenshot) or
-          GET api/status (bounds, floors) -> query / find-objects to locate things by geometry -> fit-box for a tight
-          box around what's in a rough region (add=true adds it). fit-box keeps the connected piece nearest the region's
+        description: >-
+          Map Editor: build, clean, annotate and save a 3D voxel map of a robot's recording, in the 'map' frame: meters,
+          +z up, the floor of the main storey near z = 0 once levelled. Session routes take {id}: `current` is the
+          recording open in the page. Workflow: GET api/view (where the user is looking + a labelled screenshot) or GET
+          api/status (bounds, floors) -> query / find-objects to locate things by geometry -> fit-box for a tight box
+          around what's in a rough region (add=true adds it). fit-box keeps the connected piece nearest the region's
           center, so center the rough region on the object you mean: a generous region is fine. Trust fit-box's extents
-          over a screenshot. Edits are undoable (POST .../undo) and show up in the page immediately. A region is
-          \"view\" (what the user sees now), \"all\", or a box {center:[x,y,z], size:[dx,dy,dz], yaw}."
+          over a screenshot. Edits are undoable (POST .../undo) and show up in the page immediately. A region is "view"
+          (what the user sees now), "all", or a box {center:[x,y,z], size:[dx,dy,dz], yaw}.
         x-when: you need to build, clean or annotate a 3D map from a recording
       paths:
         /api/status:
           get:
-            description: "The open map, briefly: session id, recording, stage (raw = not built yet / map), odometryPending (a lidar
+            description: >-
+              The open map, briefly: session id, recording, stage (raw = not built yet / map), odometryPending (a lidar
               + IMU recording with no odometry: why Generate runs dimSLAM first), recordedMap (the recording's own
               global_map stream, which POST .../generate/recorded-map makes the map without generating), voxel count,
-              bounds, floors, annotation counts, running job, what can be undone, unsaved edits, recent history."
+              bounds, floors, annotation counts, running job, what can be undone, unsaved edits, recent history.
             x-when: you need a quick summary of the open map before working on it
             x-dimos-role: context
             parameters:
@@ -73,21 +93,23 @@ follows:
                 in: query
                 schema:
                   type: string
-                description: "session id (default: the recording open in the page)"
+                description: 'session id (default: the recording open in the page)'
         /api/state:
           get:
-            description: "What the page loads: { active (the open session id, or null), session (its full state: annotations, plans,
+            description: >-
+              What the page loads: { active (the open session id, or null), session (its full state: annotations, plans,
               job, history...), last (when nothing is open: the session open before a restart, offered, not loaded),
-              recordingsDir (Desktop's recordings folder) }. Only a recording opened since the server started is open."
+              recordingsDir (Desktop's recordings folder) }. Only a recording opened since the server started is open.
             x-when: you need to know which recording is open, or which was open last
         /api/open:
           post:
-            description: "Open a recording (.mcap / .db) in the Map Editor: every open page switches to it (its saved map and edits
+            description: >-
+              Open a recording (.mcap / .db) in the Map Editor: every open page switches to it (its saved map and edits
               come back). path = absolute path (Desktop's GET /gateways/desktop/recordings lists them) or relative to
               the recordings folder. Returns the session's full state (as GET api/sessions/{id}) at once: only the
               recording's index is read (an .mcap's summary, a .db's stream list). An .mcap with no summary (cut short)
               is read in the background as an open job (job: bytes read / total, ETA, cancel); GET
-              api/sessions/{id}/generate answers 202 with it until it's done."
+              api/sessions/{id}/generate answers 202 with it until it's done.
             x-when: you need to open a recording in the Map Editor
             requestBody:
               content:
@@ -106,19 +128,20 @@ follows:
                         description: Desktop's recording id
                       writable:
                         type: boolean
-                        description: "false for a read-only folder: saving is refused, recordings are never copied (default true)"
+                        description: 'false for a read-only folder: saving is refused, recordings are never copied (default true)'
                       map:
                         type: string
-                        description: "which of the recording's maps to open (GET api/maps lists them); a name it has no map under starts a new
-                          one. Default: its only map, or a new one when it has none or several"
+                        description: 'which of the recording''s maps to open (GET api/maps lists them); a name it has no map under starts a new
+                          one. Default: its only map, or a new one when it has none or several'
                     required:
                       - path
         /api/maps:
           get:
-            description: "The maps a recording already holds (a recording can hold several of the same space): { maps: [{ name,
+            description: >-
+              The maps a recording already holds (a recording can hold several of the same space): { maps: [{ name,
               savedAt, saved }], default (the name a new map would get), unindexed (an .mcap with no index: its maps
               can't be listed without reading all of it) }. Pass one of the names as POST api/open's `map`. Takes path=
-              (absolute, or relative to the recordings folder)."
+              (absolute, or relative to the recordings folder).
             x-when: you need to know which maps a recording already holds, before opening one
             parameters:
               - name: path
@@ -129,15 +152,17 @@ follows:
                 description: the recording file
         /api/build-defaults:
           get:
-            description: The default map build options (voxelSize, loopClosure, rayTracing, every, maxRange, tfTolerance,
+            description: >-
+              The default map build options (voxelSize, loopClosure, rayTracing, every, maxRange, tfTolerance,
               worldFrame, cloudStream, ray, pgo), as an object POST .../build takes.
             x-when: you want the default options before building a map
         /api/view:
           get:
-            description: "What the user is looking at: camera position/target, the map-frame bounds of the visible voxels
+            description: >-
+              What the user is looking at: camera position/target, the map-frame bounds of the visible voxels
               (visibleBounds), the selection, the page's ui (mode, tool, planFloor, look), and (screenshot=true,
               default) a screenshot of the 3D view with a 1 m grid, axis labels and annotation labels drawn on it
-              (images[0])."
+              (images[0]).
             x-when: you need to see what the user is looking at in the 3D view
             x-dimos-role: view
             parameters:
@@ -150,16 +175,17 @@ follows:
                 in: query
                 schema:
                   type: boolean
-                description: screenshot from straight above the current target instead of the user's angle (the user's camera is
+                description: >-
+                  screenshot from straight above the current target instead of the user's angle (the user's camera is
                   restored after)
               - name: session
                 in: query
                 schema:
                   type: string
-                description: "session id (default: the recording open in the page)"
+                description: 'session id (default: the recording open in the page)'
         /api/camera:
           post:
-            summary: "Move the user's camera (every open page) to look at a point in the map frame. Returns { ok: true }."
+            summary: 'Move the user''s camera (every open page) to look at a point in the map frame. Returns { ok: true }.'
             x-when: you want to point the user's camera at a spot on the map
             requestBody:
               content:
@@ -182,11 +208,12 @@ follows:
                       - target
         /api/ui:
           patch:
-            description: "Change what the page shows (every open page follows; kept with the session): mode (3d | split | 2d), tool
+            description: >-
+              Change what the page shows (every open page follows; kept with the session): mode (3d | split | 2d), tool
               (select | erase | brush | line | straighten | fill_floor | polygon | places | annotate | clean | views),
               planFloor (the storey the 2D view works on), paletteOpen, floorOverlay, showPaths {corrected, raw, loops},
               look {style: voxel | disc | square | splat, gradient, scale}, scope (view | region | all), slice ([zStart,
-              zEnd] over the local floor). An unknown field is a 400. Returns { ok, applied }."
+              zEnd] over the local floor). An unknown field is a 400. Returns { ok, applied }.
             x-when: you need to switch the page's mode, tool or display options
             requestBody:
               content:
@@ -199,8 +226,9 @@ follows:
                         description: 3d | split | 2d
                       tool:
                         type: string
-                        description: "palette tool: select | erase | brush | line | straighten | fill_floor | polygon | places | annotate |
-                          clean | views"
+                        description: >-
+                          palette tool: select | erase | brush | line | straighten | fill_floor | polygon | places |
+                          annotate | clean | views
                       planFloor:
                         type: integer
                         description: storey index the 2D view works on
@@ -212,20 +240,21 @@ follows:
                         description: draw the local floor model over the map
                       showPaths:
                         type: object
-                        description: "which trajectories to draw: {corrected, raw, loops} booleans"
+                        description: 'which trajectories to draw: {corrected, raw, loops} booleans'
                       look:
                         type: object
-                        description: "how voxels are drawn: {style: voxel | disc | square | splat, gradient, scale}"
+                        description: 'how voxels are drawn: {style: voxel | disc | square | splat, gradient, scale}'
                       scope:
                         type: string
-                        description: "what the clean-up tools act on: view | region | all"
+                        description: 'what the clean-up tools act on: view | region | all'
                       slice:
                         type: object
-                        description: "[zStart, zEnd] meters over the local floor"
+                        description: '[zStart, zEnd] meters over the local floor'
         /api/sessions/{id}:
           get:
-            description: "A session's full state: recording, stage, build summary and options, transform, annotations, floor plans,
-              job, history, undo/redo labels, unsaved, voxel counts, bounds."
+            description: >-
+              A session's full state: recording, stage, build summary and options, transform, annotations, floor plans,
+              job, history, undo/redo labels, unsaved, voxel counts, bounds.
             x-when: you need every detail of a session's state
             parameters:
               - name: id
@@ -235,8 +264,9 @@ follows:
                   type: string
                 description: session id, or `current` (the recording open in the page)
           delete:
-            description: "Discard the working copy: its built map and edits (start over; the recording file is untouched). Returns {
-              ok: true }."
+            description: >-
+              Discard the working copy: its built map and edits (start over; the recording file is untouched). Returns {
+              ok: true }.
             x-when: you want to throw away a session's map and edits and start over
             parameters:
               - name: id
@@ -247,7 +277,7 @@ follows:
                 description: session id, or `current` (the recording open in the page)
         /api/sessions/{id}/paths:
           get:
-            summary: "The robot's trajectory in the map frame: { raw, corrected, loops } (loop closures as point pairs)."
+            summary: 'The robot''s trajectory in the map frame: { raw, corrected, loops } (loop closures as point pairs).'
             x-when: you need the path the robot drove, raw or loop-closure corrected
             parameters:
               - name: id
@@ -256,13 +286,14 @@ follows:
                 schema:
                   type: string
                 description: session id, or `current` (the recording open in the page)
-        /api/sessions/{id}/build:
+        '/api/sessions/{id}/build':
           post:
-            description: "Start (re)building the global map from the recording (loop closure + ray tracing). A recording with a
+            description: >-
+              Start (re)building the global map from the recording (loop closure + ray tracing). A recording with a
               lidar + IMU and no odometry (status odometryPending set) gets dimSLAM first, in place (as POST
               .../generate/odometry): odometry on the tf and /dimslam_odometry, deskewed scans. Runs in the background:
               returns { job }; poll GET api/status (job) or watch the page. Every option is optional (GET
-              api/build-defaults; nested ray / pgo / tfTolerance pass through too)."
+              api/build-defaults; nested ray / pgo / tfTolerance pass through too).
             x-when: you need to build or rebuild the 3D map from the recording
             parameters:
               - name: id
@@ -270,7 +301,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -279,28 +310,32 @@ follows:
                     properties:
                       voxelSize:
                         type: number
-                        description: voxel edge, meters
+                        description: 'voxel edge, meters'
                       loopClosure:
                         type: boolean
                         description: correct drift with loop closure (pose graph optimization)
                       rayTracing:
                         type: boolean
-                        description: ray trace the scans so free space clears what moved; false keeps every return, just voxelized
+                        description: >-
+                          ray trace the scans so free space clears what moved; false keeps every return, just voxelized
                       every:
                         type: integer
                         description: use every n-th scan (1 = all)
                       maxRange:
                         type: number
-                        description: ignore lidar returns farther than this, meters
+                        description: 'ignore lidar returns farther than this, meters'
                       cloudStream:
                         type: string
-                        description: "the point cloud stream (default: the cloud stream with the most messages)"
+                        description: >-
+                          the point cloud stream (default: the cloud stream with the most messages)
                       worldFrame:
                         type: string
-                        description: "the fixed frame (default: world, map or odom, whichever places the clouds)"
+                        description: >-
+                          the fixed frame (default: world, map or odom, whichever places the clouds)
         /api/sessions/{id}/job:
           delete:
-            description: Cancel the running job (build, preview, save, or a generation step). Returns { cancelled } (false when
+            description: >-
+              Cancel the running job (build, preview, save, or a generation step). Returns { cancelled } (false when
               nothing was running).
             x-when: you want to stop a running build, save or generation step
             parameters:
@@ -312,12 +347,13 @@ follows:
                 description: session id, or `current` (the recording open in the page)
         /api/sessions/{id}/generate:
           get:
-            description: "The generation steps for the open recording (202 + { job } while what they need is read in the background:
+            description: >-
+              The generation steps for the open recording (202 + { job } while what they need is read in the background:
               an open job, or a big .mcap's tf in a read job or the preview's first stage; ask again when that job
               ends): what it has (image / CameraInfo streams, raw_april_tags and april_tags counts and marker ids, the
               tf tree analyzed: frames, which edges move, cloud streams and the default one to correct, the edge the
               correction would write, whether a corrected tf is in it and is stale, map_cloud / .pc2.lcm / .rrd), each
-              step's defaults (and the marker dictionaries step 1 knows) and what each ran with last."
+              step's defaults (and the marker dictionaries step 1 knows) and what each ran with last.
             x-when: you need to see which generation steps a recording has done and what each would run with
             parameters:
               - name: id
@@ -328,14 +364,16 @@ follows:
                 description: session id, or `current` (the recording open in the page)
         /api/sessions/{id}/generate/odometry:
           post:
-            description: "Step 0, dimSLAM, in the background, for a lidar + IMU recording with no odometry whose lidar nothing in tf
+            description: >-
+              Step 0, dimSLAM, in the background, for a lidar + IMU recording with no odometry whose lidar nothing in tf
               moves (GET .../generate odometry.needed): dimSLAM's filter over the lidar and the IMU (its prefix's, else
               the only one; accelerations in m/s² or g, told apart by their norm; the lidar → IMU extrinsic from tf when
               it connects them, else a Mid-360's), written into the recording in place: odom → <the lidar tree's root>
               on the tf, /dimslam_odometry, and in an .mcap the scans deskewed by their point times on /dimslam_lidar
               (derived_from the raw lidar, which the later steps then use). The tags / tf / global-map steps take
-              estimateOdometry: true to run it first."
-            x-when: you need odometry for a lidar + IMU recording that has none, before correcting its tf or building its map
+              estimateOdometry: true to run it first.
+            x-when: >-
+              you need odometry for a lidar + IMU recording that has none, before correcting its tf or building its map
             parameters:
               - name: id
                 in: path
@@ -343,15 +381,16 @@ follows:
                 schema:
                   type: string
                 description: session id, or `current` (the recording open in the page)
-        /api/sessions/{id}/generate/tags:
+        '/api/sessions/{id}/generate/tags':
           post:
-            description: "Step 1, fiducial markers from images, in the background: every image of the camera stream through the
+            description: >-
+              Step 1, fiducial markers from images, in the background: every image of the camera stream through the
               marker detector (an AprilTag family or an OpenCV ArUco dictionary, by its OpenCV name: DICT_APRILTAG_36h11
               by default, DICT_4X4_50 .. DICT_7X7_1000, DICT_ARUCO_ORIGINAL, ...; 10 cm; posed with the recording's
               CameraInfo), written into the recording: raw_april_tags (every glimpse with its quality diagnostics)
               and/or april_tags (gated, grouped per marker visit). Options (all optional): raw, grouped, cameraStream,
               cameraInfoStream, markerLength, dictionary, exclude (marker ids left out of the grouped stream), every,
-              gates {...}, grouping {...}."
+              gates {...}, grouping {...}.
             x-when: you need AprilTag or ArUco marker sightings (raw or grouped per marker) written into a recording
             parameters:
               - name: id
@@ -359,7 +398,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -374,17 +413,18 @@ follows:
                         description: write april_tags (default true)
                       cameraStream:
                         type: string
-                        description: ""
+                        description: ''
                       cameraInfoStream:
                         type: string
-                        description: ""
+                        description: ''
                       markerLength:
                         type: number
                         description: m
                       dictionary:
                         type: string
-                        description: "OpenCV name: DICT_APRILTAG_36h11 (default) | DICT_APRILTAG_36h10 | _25h9 | _16h5 | DICT_4X4_50 ..
-                          DICT_7X7_1000 | DICT_ARUCO_ORIGINAL | DICT_ARUCO_MIP_36h12"
+                        description: >-
+                          OpenCV name: DICT_APRILTAG_36h11 (default) | DICT_APRILTAG_36h10 | _25h9 | _16h5 | DICT_4X4_50
+                          .. DICT_7X7_1000 | DICT_ARUCO_ORIGINAL | DICT_ARUCO_MIP_36h12
                       exclude:
                         type: array
                         items:
@@ -393,9 +433,10 @@ follows:
                       estimateOdometry:
                         type: boolean
                         description: run dimSLAM first when the recording needs it (step 0)
-        /api/sessions/{id}/generate/tf:
+        '/api/sessions/{id}/generate/tf':
           post:
-            description: "Step 2, a corrected tf tree, in the background: loop closure over the trajectory of a point cloud's
+            description: >-
+              Step 2, a corrected tf tree, in the background: loop closure over the trajectory of a point cloud's
               sensor, written into the recording's tf as the edge above the odometry (grandparent → parent, e.g. world →
               odom; replaced if it's there). quality pipeline (default) = AprilTag PGO when a tag is seen again
               tagRevisitGapS (60) s after it was left, else GSC, then icp_stitch's ICP stitching from that start, all in
@@ -403,7 +444,7 @@ follows:
               icp_stitch tool. useTags adds AprilTag landmarks (runs step 1 first when the recording has no
               raw_april_tags). Options: cloudStream, sensorFrame (for a cloud in its tree's root frame), grandparent
               (name when there's none, default world), useTags, excludeTags, quality, stitch {closureSpacing,
-              icpRadiusM, icpMinDtS, ...}, rateHz."
+              icpRadiusM, icpMinDtS, ...}, rateHz.
             x-when: you need a loop-closure-corrected tf tree written into a recording
             parameters:
               - name: id
@@ -411,7 +452,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -420,21 +461,22 @@ follows:
                     properties:
                       cloudStream:
                         type: string
-                        description: "default: the scans whose frame moves, nearest the root of the biggest tree"
+                        description: >-
+                          default: the scans whose frame moves, nearest the root of the biggest tree
                       sensorFrame:
                         type: string
-                        description: ""
+                        description: ''
                       grandparent:
                         type: string
-                        description: ""
+                        description: ''
                       useTags:
                         type: boolean
-                        description: ""
+                        description: ''
                       excludeTags:
                         type: array
                         items:
                           type: number
-                        description: ""
+                        description: ''
                       quality:
                         type: string
                         description: pipeline (default) | fast | high
@@ -443,14 +485,15 @@ follows:
                       estimateOdometry:
                         type: boolean
                         description: run dimSLAM first when the recording needs it (step 0)
-        /api/sessions/{id}/generate/global-map:
+        '/api/sessions/{id}/generate/global-map':
           post:
-            description: "Step 3, the global map, in the background: built through the corrected tf (useCorrectedTf, default true:
+            description: >-
+              Step 3, the global map, in the background: built through the corrected tf (useCorrectedTf, default true:
               runs step 2 first when the recording has none) with ray tracing, decimated, written into the recording as
               map_cloud (one cloud, stamped when written: dimos relocalization's premap) and beside it as
               <name>_map_cloud.pc2.lcm; it becomes the map in the editor. Options: useCorrectedTf, build {voxelSize,
               rayTracing, ray {...}, ...}, decimation {voxel, removeOutliers, neighbors, stdRatio}, rrd {enabled,
-              streams [{name, enabled, hz}], map, tags, trajectory} (an .rrd beside the recording)."
+              streams [{name, enabled, hz}], map, tags, trajectory} (an .rrd beside the recording).
             x-when: you need the corrected global map built and written into a recording
             parameters:
               - name: id
@@ -458,7 +501,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -477,9 +520,10 @@ follows:
                       estimateOdometry:
                         type: boolean
                         description: run dimSLAM first when the recording needs it (step 0)
-        /api/sessions/{id}/generate/colors:
+        '/api/sessions/{id}/generate/colors':
           post:
-            description: "Camera colors, in the background, after loop closure: every Nth frame of the color camera (cameraStream /
+            description: >-
+              Camera colors, in the background, after loop closure: every Nth frame of the color camera (cameraStream /
               cameraInfoStream, default the one named like a color camera and its CameraInfo) placed by tf through the
               corrected edge at the frame's time, projected onto the map's voxels with a depth buffer per frame (a voxel
               behind a nearer surface takes nothing from that frame), each voxel's color the average of the frames that
@@ -488,15 +532,15 @@ follows:
               the editor's map isn't the global map built through the recording's current corrected tf, step 3 runs
               first with the colors (and step 2 before it when the recording has none). Options: cameraStream,
               cameraInfoStream, every (default 3), maxRange (m, default 6), minRange (m, default 0.3); global {...}
-              (step 3's options when it has to run)."
-            x-when: you need the map's voxels colored from the robot's camera, after loop closure
+              (step 3's options when it has to run).
+            x-when: 'you need the map''s voxels colored from the robot''s camera, after loop closure'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -505,10 +549,10 @@ follows:
                     properties:
                       cameraStream:
                         type: string
-                        description: "image stream (default: the color camera)"
+                        description: 'image stream (default: the color camera)'
                       cameraInfoStream:
                         type: string
-                        description: "its CameraInfo stream (default: found from its name)"
+                        description: 'its CameraInfo stream (default: found from its name)'
                       every:
                         type: integer
                         description: use every Nth frame (default 3)
@@ -520,9 +564,10 @@ follows:
                         description: m (default 0.3)
                       global:
                         type: object
-        /api/sessions/{id}/generate/premap:
+        '/api/sessions/{id}/generate/premap':
           post:
-            description: "Step 4, a GSC premap, in the background: what GSC (dimos's gsc_pgo) needs to relocalize on this map and
+            description: >-
+              Step 4, a GSC premap, in the background: what GSC (dimos's gsc_pgo) needs to relocalize on this map and
               keep solving it, written into the recording under the map's name (see schema.md, GSC premap). GSC's
               keyframes over a lidar and its odometry (cloudStream, default the tf step's; odometryStream, default the
               Odometry whose child frame is the cloud's frame; made by GSC's own keyframing in its body frame bodyFrame,
@@ -532,16 +577,17 @@ follows:
               keyframe/i -> keyframe/j with covariance; loops found by the Map Editor's loop closure at the solved
               poses), scan_context (GSC's Scan Context descriptor + ring key per keyframe, GSC's own crate) and
               landmarks (each grouped AprilTag sighting placed in the map, a gsc_msgs.LocationConstraint to
-              apriltag/<id>)."
-            x-when: you need a GSC premap (keyframes, pose graph, scan context, AprilTag landmarks) written into a recording, for
-              GSC to relocalize on its map
+              apriltag/<id>).
+            x-when: >-
+              you need a GSC premap (keyframes, pose graph, scan context, AprilTag landmarks) written into a recording,
+              for GSC to relocalize on its map
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -550,13 +596,15 @@ follows:
                     properties:
                       cloudStream:
                         type: string
-                        description: "the lidar GSC reads (default: the tf step's)"
+                        description: 'the lidar GSC reads (default: the tf step''s)'
                       odometryStream:
                         type: string
-                        description: "the Odometry GSC reads (default: the one whose child frame is the cloud's frame)"
+                        description: >-
+                          the Odometry GSC reads (default: the one whose child frame is the cloud's frame)
                       bodyFrame:
                         type: string
-                        description: "GSC's body frame (base_link): odometry and clouds are moved into it through the static tf"
+                        description: >-
+                          GSC's body frame (base_link): odometry and clouds are moved into it through the static tf
                       keyframeDistanceM:
                         type: number
                         description: GSC keyframe_min_distance_meters (0.5)
@@ -574,21 +622,23 @@ follows:
                         description: GSC drop_reseen_points (true)
                       scanContext:
                         type: object
-                        description: "{ rings, sectors, maxRangeM (0 = from the first keyframe), lidarHeightM, scanReachShare, topK,
-                          matchThreshold }: GSC's scan_context_* config"
+                        description: >-
+                          { rings, sectors, maxRangeM (0 = from the first keyframe), lidarHeightM, scanReachShare, topK,
+                          matchThreshold }: GSC's scan_context_* config
                       landmarkPrefix:
                         type: string
                         description: landmark name prefix (apriltag/)
                       tf:
                         type: object
-                        description: the tf step's options, when it has to run first
-        /api/sessions/{id}/generate/recorded-map:
+                        description: 'the tf step''s options, when it has to run first'
+        '/api/sessions/{id}/generate/recorded-map':
           post:
-            description: "Skip Generate: the newest message of the recording's own global_map PointCloud2 (status recordedMap:
+            description: >-
+              Skip Generate: the newest message of the recording's own global_map PointCloud2 (status recordedMap:
               dimos's global_map stream, /global_map or <namespace>/global_map) becomes the map, in its own frame, in
               the background. A voxel map keeps its points (its spacing is the voxel size); a denser cloud is thinned to
               5 cm. Nothing is written into the recording. Options: stream (default: recordedMap), voxelSize (m; thin to
-              it)."
+              it).
             x-when: the recording already has a global_map and you want it as the map without generating one
             parameters:
               - name: id
@@ -596,7 +646,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -605,26 +655,28 @@ follows:
                     properties:
                       stream:
                         type: string
-                        description: "the cloud stream to take the newest message of (default: the recording's global_map)"
+                        description: >-
+                          the cloud stream to take the newest message of (default: the recording's global_map)
                       voxelSize:
                         type: number
-                        description: "thin the map to this voxel, meters (default: keep a voxel map as it is)"
-        /api/sessions/{id}/op:
+                        description: 'thin the map to this voxel, meters (default: keep a voxel map as it is)'
+        '/api/sessions/{id}/op':
           post:
-            description: "Clean up or crop (undoable). op: floating (small disconnected clusters; params.minVoxels, default 30),
+            description: >-
+              Clean up or crop (undoable). op: floating (small disconnected clusters; params.minVoxels, default 30),
               outliers (statistical; params.neighbors default 20, params.stdRatio default 2), floor (the floor surface;
               params.thickness), walls (vertical surfaces; params.minHeight, default 0.3), keepWalls (everything but
               walls), cropOutside (keep only a box region), deleteInside (remove a box region), cropHeight (keep
               params.zMin..params.zMax). Returns { label, changed (voxels removed), remaining }; preview=true only
-              counts (and adds preview: the points it would remove)."
-            x-when: you need to remove noise, floor, walls or a region from the map
+              counts (and adds preview: the points it would remove).
+            x-when: 'you need to remove noise, floor, walls or a region from the map'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -633,9 +685,11 @@ follows:
                     properties:
                       op:
                         type: string
-                        description: floating | outliers | floor | walls | keepWalls | cropOutside | deleteInside | cropHeight
+                        description: >-
+                          floating | outliers | floor | walls | keepWalls | cropOutside | deleteInside | cropHeight
                       region:
-                        description: "\"view\" (the user's current camera view), \"all\" (default), or a box {center, size, yaw}"
+                        description: >-
+                          "view" (the user's current camera view), "all" (default), or a box {center, size, yaw}
                         anyOf:
                           - type: string
                             enum:
@@ -656,7 +710,7 @@ follows:
                                   type: number
                                 minItems: 3
                                 maxItems: 3
-                                description: full extents along the box's x, y, z
+                                description: 'full extents along the box''s x, y, z'
                               yaw:
                                 type: number
                                 description: radians about +z (default 0)
@@ -665,25 +719,27 @@ follows:
                               - size
                       params:
                         type: object
-                        description: "the op's tunables: minVoxels, neighbors, stdRatio, thickness, minHeight, zMin, zMax (see above)"
+                        description: >-
+                          the op's tunables: minVoxels, neighbors, stdRatio, thickness, minHeight, zMin, zMax (see above)
                       preview:
                         type: boolean
-                        description: only count what it would remove, change nothing
+                        description: 'only count what it would remove, change nothing'
                     required:
                       - op
-        /api/sessions/{id}/transform:
+        '/api/sessions/{id}/transform':
           post:
-            description: "Orient the map (undoable; annotations move with it): kind=rotate spins it about +z through its center by
+            description: >-
+              Orient the map (undoable; annotations move with it): kind=rotate spins it about +z through its center by
               degrees; kind=level tilts it so the main floor is flat at z = 0; kind=set sets the transform {translation,
-              rotation (x,y,z,w)}. Returns { ok: true }."
-            x-when: you need to rotate, level or reposition the map
+              rotation (x,y,z,w)}. Returns { ok: true }.
+            x-when: 'you need to rotate, level or reposition the map'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -695,16 +751,17 @@ follows:
                         description: rotate | level | set
                       degrees:
                         type: number
-                        description: "for rotate: degrees about +z"
+                        description: 'for rotate: degrees about +z'
                       transform:
                         type: object
-                        description: "for set: {translation [x, y, z], rotation [x, y, z, w]}"
+                        description: 'for set: {translation [x, y, z], rotation [x, y, z, w]}'
                     required:
                       - kind
         /api/sessions/{id}/floor:
           get:
-            description: "The local floor per storey: { mapVersion, cell, origin, width, height, storeys: [{ level, band, heights (a
-              grid, null = unknown), measured }] }."
+            description: >-
+              The local floor per storey: { mapVersion, cell, origin, width, height, storeys: [{ level, band, heights (a
+              grid, null = unknown), measured }] }.
             x-when: you need the floor height at places on each storey
             parameters:
               - name: id
@@ -713,10 +770,11 @@ follows:
                 schema:
                   type: string
                 description: session id, or `current` (the recording open in the page)
-        /api/sessions/{id}/slice:
+        '/api/sessions/{id}/slice':
           put:
-            description: "Set (undoable) the slicer's view: { zMin, zMax, yaw, xMin, xMax, yMin, yMax } in map meters, or null / {}
-              to clear it. Returns { ok: true }."
+            description: >-
+              Set (undoable) the slicer's view: { zMin, zMax, yaw, xMin, xMax, yMin, yMax } in map meters, or null / {}
+              to clear it. Returns { ok: true }.
             x-when: you want to show only a slab or box of the map
             parameters:
               - name: id
@@ -724,7 +782,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -733,31 +791,32 @@ follows:
                     properties:
                       zMin:
                         type: number
-                        description: bottom of the slice, m
+                        description: 'bottom of the slice, m'
                       zMax:
                         type: number
-                        description: top of the slice, m
+                        description: 'top of the slice, m'
                       yaw:
                         type: number
                         description: radians
                       xMin:
                         type: number
-                        description: m, along the slice's yawed x
+                        description: 'm, along the slice''s yawed x'
                       xMax:
                         type: number
-                        description: m, along the slice's yawed x
+                        description: 'm, along the slice''s yawed x'
                       yMin:
                         type: number
-                        description: m, along the slice's yawed y
+                        description: 'm, along the slice''s yawed y'
                       yMax:
                         type: number
-                        description: m, along the slice's yawed y
+                        description: 'm, along the slice''s yawed y'
         /api/sessions/{id}/map-name:
           put:
-            description: "Set the name the map is saved under inside the recording: every stream of it goes under that name
+            description: >-
+              Set the name the map is saved under inside the recording: every stream of it goes under that name
               (map/<name>/voxels, map/<name>/cloud, map/<name>/named_locations, ... in an .mcap; map_<name>_voxels, ...
               in a .db) and its tf frame is map/<name>. It has to be a plain identifier (a letter, then letters, digits
-              and underscores) and is never silently changed into one. Returns { mapName }."
+              and underscores) and is never silently changed into one. Returns { mapName }.
             x-when: you want to save the map under a name of its own (a recording can hold several)
             parameters:
               - name: id
@@ -779,7 +838,7 @@ follows:
                       - name
         /api/sessions/{id}/alignment:
           get:
-            summary: "The suggested yaw (radians) that lines the walls up with x and y: { yaw }."
+            summary: 'The suggested yaw (radians) that lines the walls up with x and y: { yaw }.'
             x-when: you need the rotation that squares the walls to the axes
             parameters:
               - name: id
@@ -788,9 +847,10 @@ follows:
                 schema:
                   type: string
                 description: session id, or `current` (the recording open in the page)
-        /api/sessions/{id}/modify:
+        '/api/sessions/{id}/modify':
           post:
-            description: "Brush edits on a storey (undoable), map-frame x, y meters. tool=erase: remove what stands on the floor
+            description: >-
+              Brush edits on a storey (undoable), map-frame x, y meters. tool=erase: remove what stands on the floor
               along path [[x, y], ...] of radius, up to zEnd (m over the local floor when relative, default 1.8;
               fullColumn = everything up to the next storey): every voxel in the columns the brush touches goes but the
               floor (a lone speck goes in one click), nothing is added. tool=draw: add voxels along path of width
@@ -801,15 +861,15 @@ follows:
               is followed and furniture tops are ignored; every brushed column with no floor near the plane and nothing
               standing on it (a wall, furniture) gets the surrounding floor's thickness of voxels on it; an error when
               there's too little floor around to fit. Returns { label, changed, remaining } (fill_floor also detail: the
-              plane's z, tilt, thickness)."
-            x-when: you need to erase, draw, straighten walls or fill holes in a floor
+              plane's z, tilt, thickness).
+            x-when: 'you need to erase, draw, straighten walls or fill holes in a floor'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -828,75 +888,78 @@ follows:
                           type: array
                           items:
                             type: number
-                        description: "erase/draw/fill_floor: [[x, y], ...]"
+                        description: 'erase/draw/fill_floor: [[x, y], ...]'
                       radius:
                         type: number
-                        description: "erase/fill_floor: brush radius, m"
+                        description: 'erase/fill_floor: brush radius, m'
                       width:
                         type: number
-                        description: "draw/straighten: band width, m"
+                        description: 'draw/straighten: band width, m'
                       height:
                         type: number
-                        description: "draw: wall height, m"
+                        description: 'draw: wall height, m'
                       from:
                         type: array
                         items:
                           type: number
-                        description: "straighten: [x, y]"
+                        description: 'straighten: [x, y]'
                       to:
                         type: array
                         items:
                           type: number
-                        description: "straighten: [x, y]"
+                        description: 'straighten: [x, y]'
                       thickness:
                         type: number
-                        description: "straighten: slab thickness, m"
+                        description: 'straighten: slab thickness, m'
                       zEnd:
                         type: number
-                        description: "erase/straighten: how high it reaches, m (erase default 1.8, straighten 2.5)"
+                        description: >-
+                          erase/straighten: how high it reaches, m (erase default 1.8, straighten 2.5)
                       relative:
                         type: boolean
                         description: zEnd over the local floor (default true)
                       fullColumn:
                         type: boolean
-                        description: "erase/straighten: reach up to the next storey, ignoring zEnd"
+                        description: 'erase/straighten: reach up to the next storey, ignoring zEnd'
                     required:
                       - tool
                       - floor
-        /api/sessions/{id}/annotations:
+        '/api/sessions/{id}/annotations':
           get:
-            description: "Every annotation, by kind: boxes, planes, points, floors, namedLocations (dimos's named locations), prisms
-              (zones: no-go / keep-in polygons with a height), views (saved 2D views), the slice; each with its id."
-            x-when: you need the labelled boxes, points, zones or views on the map
+            description: >-
+              Every annotation, by kind: boxes, planes, points, floors, namedLocations (dimos's named locations), prisms
+              (zones: no-go / keep-in polygons with a height), views (saved 2D views), the slice; each with its id.
+            x-when: 'you need the labelled boxes, points, zones or views on the map'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
           post:
-            description: "Add an annotation (undoable). type=box {label, box}; plane {label, center, normal, size [w, h]}; point
+            description: >-
+              Add an annotation (undoable). type=box {label, box}; plane {label, center, normal, size [w, h]}; point
               {label, position}; namedLocation {name, position [x, y, z], or [x, y] with floor} (one of dimos's named
               locations, the premap module's: unique by name, written into the recording on Save; it stands on the top
               of what is at or under the point, the floor or a table, box or shelf, never in the air; shown {surfaces:
               [zMin, zMax], floor?} limits that to the heights a view draws; yaw: the heading to face on arrival,
               radians about +z, none for any; PATCH {yaw} sets or (null) clears it); planPoint {floor, name, position
-              [x, y]} (the same, from a floor plan); prism {floor, label, kind (\"no-go\" = navigation stays out,
-              \"keep-in\" = navigation stays inside; default no-go), polygon [[x, y], ...], height (default 1), base?}
-              (a zone: a polygon drawn from the top standing from the lowest floor inside it to height over the highest,
-              so a ramp or step under it is inside it whole; with base, from base up by height; moving its corners
-              refits it); area = a prism named by name (areas are zones now); view {name, floor, zMin, zMax, center?,
-              follow} (a saved 2D view). label and name stand in for each other. source: who made it (default user; pass
-              \"agent\"). Returns { id }."
-            x-when: you want to label an object, place, zone or view on the map
+              [x, y]} (the same, from a floor plan); prism {floor, label, kind ("no-go" = navigation stays out,
+              "keep-in" = navigation stays inside; default no-go), polygon [[x, y], ...], height (default 1), base?} (a
+              zone: a polygon drawn from the top standing from the lowest floor inside it to height over the highest, so
+              a ramp or step under it is inside it whole; with base, from base up by height; moving its corners refits
+              it); area = a prism named by name (areas are zones now); view {name, floor, zMin, zMax, center?, follow}
+              (a saved 2D view). label and name stand in for each other. source: who made it (default user; pass
+              "agent"). Returns { id }.
+            x-when: 'you want to label an object, place, zone or view on the map'
             parameters:
               - name: id
                 in: path
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -928,7 +991,7 @@ follows:
                               type: number
                             minItems: 3
                             maxItems: 3
-                            description: full extents along the box's x, y, z
+                            description: 'full extents along the box''s x, y, z'
                           yaw:
                             type: number
                             description: radians about +z (default 0)
@@ -939,53 +1002,56 @@ follows:
                         type: array
                         items:
                           type: number
-                        description: "plane: [x, y, z]; view: [x, y]"
+                        description: 'plane: [x, y, z]; view: [x, y]'
                       normal:
                         type: array
                         items:
                           type: number
-                        description: "plane: [x, y, z]"
+                        description: 'plane: [x, y, z]'
                       size:
                         type: array
                         items:
                           type: number
-                        description: "plane: [w, h]"
+                        description: 'plane: [w, h]'
                       position:
                         type: array
                         items:
                           type: number
-                        description: "point: [x, y, z]; namedLocation: [x, y, z], or [x, y] with floor; planPoint: [x, y]"
+                        description: >-
+                          point: [x, y, z]; namedLocation: [x, y, z], or [x, y] with floor; planPoint: [x, y]
                       floor:
                         type: integer
                         description: storey index
                       kind:
                         type: string
-                        description: "prism kind: no-go | keep-in"
+                        description: 'prism kind: no-go | keep-in'
                       polygon:
                         type: array
                         items:
                           type: array
                           items:
                             type: number
-                        description: "[[x, y], ...]"
+                        description: '[[x, y], ...]'
                       height:
                         type: number
-                        description: "prism: m over the highest floor inside it (default 1); with base, m over base"
+                        description: >-
+                          prism: m over the highest floor inside it (default 1); with base, m over base
                       base:
                         type: number
-                        description: "prism: z of its bottom (default: the lowest floor inside it)"
+                        description: 'prism: z of its bottom (default: the lowest floor inside it)'
                       yaw:
                         type: number
-                        description: "namedLocation: heading to face on arrival, radians about +z (default none)"
+                        description: >-
+                          namedLocation: heading to face on arrival, radians about +z (default none)
                       zMin:
                         type: number
-                        description: "view: m (default 0.1)"
+                        description: 'view: m (default 0.1)'
                       zMax:
                         type: number
-                        description: "view: m (default 1.8)"
+                        description: 'view: m (default 1.8)'
                       follow:
                         type: boolean
-                        description: "view: z over the local floor (default true)"
+                        description: 'view: z over the local floor (default true)'
                       source:
                         type: string
                         description: user | agent
@@ -993,8 +1059,9 @@ follows:
                       - type
         /api/sessions/{id}/annotations/{annotation}:
           patch:
-            description: "Change an annotation's fields by id (undoable; the body is merged into it), e.g. {\"label\": \"desk\"} or
-              {\"box\": {\"center\": [..], \"size\": [..], \"yaw\": 0}}. Returns { ok: true }."
+            description: >-
+              Change an annotation's fields by id (undoable; the body is merged into it), e.g. {"label": "desk"} or
+              {"box": {"center": [..], "size": [..], "yaw": 0}}. Returns { ok: true }.
             x-when: you need to rename, move or resize an annotation
             parameters:
               - name: id
@@ -1010,7 +1077,7 @@ follows:
                   type: string
                 description: annotation id
           delete:
-            summary: "Delete an annotation by id (undoable). Returns { ok: true }."
+            summary: 'Delete an annotation by id (undoable). Returns { ok: true }.'
             x-when: you want to remove an annotation
             parameters:
               - name: id
@@ -1025,9 +1092,10 @@ follows:
                 schema:
                   type: string
                 description: annotation id
-        /api/sessions/{id}/fit-box:
+        '/api/sessions/{id}/fit-box':
           post:
-            description: The tightest oriented box around the non-floor voxels inside a rough box. Pass a generous region; the
+            description: >-
+              The tightest oriented box around the non-floor voxels inside a rough box. Pass a generous region; the
               result hugs the object. Returns { box, voxels }; add=true also adds it as a box annotation (label, default
               "object"; source default agent) and returns its id.
             x-when: you need a tight box around an object in a rough region
@@ -1037,7 +1105,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -1060,7 +1128,7 @@ follows:
                               type: number
                             minItems: 3
                             maxItems: 3
-                            description: full extents along the box's x, y, z
+                            description: 'full extents along the box''s x, y, z'
                           yaw:
                             type: number
                             description: radians about +z (default 0)
@@ -1072,10 +1140,11 @@ follows:
                         description: also add the fitted box as an annotation
                     required:
                       - box
-        /api/sessions/{id}/query:
+        '/api/sessions/{id}/query':
           post:
-            description: "Probe the map: { count (voxels in the region), min / max corner, horizontalSurfaceVoxels,
-              verticalSurfaceVoxels, sample (up to limit positions) }."
+            description: >-
+              Probe the map: { count (voxels in the region), min / max corner, horizontalSurfaceVoxels,
+              verticalSurfaceVoxels, sample (up to limit positions) }.
             x-when: you need to know what voxels are in a region
             parameters:
               - name: id
@@ -1083,7 +1152,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -1091,7 +1160,8 @@ follows:
                     type: object
                     properties:
                       region:
-                        description: "\"view\" (the user's current camera view), \"all\" (default), or a box {center, size, yaw}"
+                        description: >-
+                          "view" (the user's current camera view), "all" (default), or a box {center, size, yaw}
                         anyOf:
                           - type: string
                             enum:
@@ -1112,7 +1182,7 @@ follows:
                                   type: number
                                 minItems: 3
                                 maxItems: 3
-                                description: full extents along the box's x, y, z
+                                description: 'full extents along the box''s x, y, z'
                               yaw:
                                 type: number
                                 description: radians about +z (default 0)
@@ -1122,11 +1192,12 @@ follows:
                       limit:
                         type: integer
                         description: sample size (default 40)
-        /api/sessions/{id}/find-objects:
+        '/api/sessions/{id}/find-objects':
           post:
-            description: "Clusters of voxels standing on the floor (things like furniture) in a region: { objects: [{ box (tight),
+            description: >-
+              Clusters of voxels standing on the floor (things like furniture) in a region: { objects: [{ box (tight),
               voxels, heightAboveFloor, footprint [x, y] }] }, largest first, at most 60. Floor, ceiling and walls are
-              excluded. A good first step for 'box every chair'."
+              excluded. A good first step for 'box every chair'.
             x-when: you need to find furniture or other objects on the floor
             parameters:
               - name: id
@@ -1134,7 +1205,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -1142,7 +1213,8 @@ follows:
                     type: object
                     properties:
                       region:
-                        description: "\"view\" (the user's current camera view), \"all\" (default), or a box {center, size, yaw}"
+                        description: >-
+                          "view" (the user's current camera view), "all" (default), or a box {center, size, yaw}
                         anyOf:
                           - type: string
                             enum:
@@ -1163,7 +1235,7 @@ follows:
                                   type: number
                                 minItems: 3
                                 maxItems: 3
-                                description: full extents along the box's x, y, z
+                                description: 'full extents along the box''s x, y, z'
                               yaw:
                                 type: number
                                 description: radians about +z (default 0)
@@ -1175,12 +1247,13 @@ follows:
                         description: smallest cluster kept (default 25)
                       maxHeight:
                         type: number
-                        description: ignore clusters taller than this above the floor (m), default 2
-        /api/sessions/{id}/plans:
+                        description: 'ignore clusters taller than this above the floor (m), default 2'
+        '/api/sessions/{id}/plans':
           post:
-            description: "Make 2D floor plans (occupancy: walls/furniture vs free floor) from the 3D map (undoable), one per storey
+            description: >-
+              Make 2D floor plans (occupancy: walls/furniture vs free floor) from the 3D map (undoable), one per storey
               when multiFloor (default true), optionally at explicit floor heights. Returns { floors: [{ index, name, z
-              }] }; GET .../plans/{floor} gives each."
+              }] }; GET .../plans/{floor} gives each.
             x-when: you need 2D floor plans made from the 3D map
             parameters:
               - name: id
@@ -1188,7 +1261,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -1202,16 +1275,18 @@ follows:
                         type: array
                         items:
                           type: number
-                        description: "floor heights (m); default: found from the map"
+                        description: 'floor heights (m); default: found from the map'
                       options:
                         type: object
-                        description: "{resolution (m per pixel, default 0.05), obstacleMin (0.15), obstacleMax (1.8), floorBand (0.12)}: meters
-                          over the floor"
-        /api/sessions/{id}/plans/{floor}:
+                        description: >-
+                          {resolution (m per pixel, default 0.05), obstacleMin (0.15), obstacleMax (1.8), floorBand
+                          (0.12)}: meters over the floor
+        '/api/sessions/{id}/plans/{floor}':
           get:
-            description: "A floor plan (images[0]: white free, black occupied, grey unknown; +y up) with its z, origin, resolution,
+            description: >-
+              A floor plan (images[0]: white free, black occupied, grey unknown; +y up) with its z, origin, resolution,
               width, height and pixelToMeters so pixels map to meters, plus the named locations standing on that floor
-              and its zones (prisms). `{floor}.png` is the bare image."
+              and its zones (prisms). `{floor}.png` is the bare image.
             x-when: you need to see a floor plan or map its pixels to meters
             parameters:
               - name: id
@@ -1219,16 +1294,24 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
               - name: floor
                 in: path
                 required: true
                 schema:
                   type: string
                 description: storey index (or `N.png` for the bare image)
+            # not in dimos.yaml's OpenAPI (it gave no response); added so the bare image's format is stated
+            responses:
+              "200":
+                description: the plan as JSON, or for `N.png` the bare image
+                content:
+                  application/json: {}
+                  image/png:
+                    x-encoding: !encoding Png
         /api/sessions/{id}/undo:
           post:
-            summary: "Undo the last edit (anyone's). Returns { undone: its label, or null }."
+            summary: 'Undo the last edit (anyone''s). Returns { undone: its label, or null }.'
             x-when: you want to undo the last edit
             parameters:
               - name: id
@@ -1239,7 +1322,7 @@ follows:
                 description: session id, or `current` (the recording open in the page)
         /api/sessions/{id}/redo:
           post:
-            summary: "Redo the last undone edit. Returns { redone: its label, or null }."
+            summary: 'Redo the last undone edit. Returns { redone: its label, or null }.'
             x-when: you want to redo an edit you undid
             parameters:
               - name: id
@@ -1250,8 +1333,9 @@ follows:
                 description: session id, or `current` (the recording open in the page)
         /api/sessions/{id}/save:
           post:
-            description: "Write the map and every annotation into the recording file (a background job, in place: an .mcap gets the
-              new messages appended, nothing is copied; a recording in a read-only folder is refused). Returns { job }."
+            description: >-
+              Write the map and every annotation into the recording file (a background job, in place: an .mcap gets the
+              new messages appended, nothing is copied; a recording in a read-only folder is refused). Returns { job }.
             x-when: you need to save the map and annotations into the recording
             parameters:
               - name: id
@@ -1260,9 +1344,10 @@ follows:
                 schema:
                   type: string
                 description: session id, or `current` (the recording open in the page)
-        /api/sessions/{id}/upload:
+        '/api/sessions/{id}/upload':
           post:
-            description: Upload the recording to Dimensional cloud through Desktop's upload queue (Desktop's
+            description: >-
+              Upload the recording to Dimensional cloud through Desktop's upload queue (Desktop's
               /gateways/dimos/cloud/uploads shows progress; it waits for a login if there is none). Returns { upload };
               with unsaved edits and saveFirst (default true) it saves into it first and returns { job, note }, queueing
               the upload when the save finishes. 503 when not started by Desktop.
@@ -1273,7 +1358,7 @@ follows:
                 required: true
                 schema:
                   type: string
-                description: session id, or `current` (the recording open in the page)
+                description: 'session id, or `current` (the recording open in the page)'
             requestBody:
               content:
                 application/json:
@@ -1283,6 +1368,11 @@ follows:
                       saveFirst:
                         type: boolean
                         description: save unsaved edits into the recording first (default true)
+  # the dim-app SDK's zenoh client (backend state, events): the zenoh bridge and how it finds it
+  # dimos.yaml has no zenoh section, which Desktop (spec v1.2 on, src/manifest.rs) reads as no access at all: so the
+  # pages' subscription to this app's own frontend topics (<ns>/apps/<app>/frontend/**, what the server publishes
+  # with POST /ui/apps/{pkg}/frontend/{topic}) is refused. Kept as dimos.yaml has it; dim-world-builder grants
+  # its own with a read rule.
   - zenoh-acl@1.0.0:
       gateway: ">=0.5 <0.6"
       default_permission: deny
@@ -1294,11 +1384,12 @@ follows:
         aarch64-linux: packages.aarch64-linux.dimosApp
       executables:
         dimos-app-server: bin/dimos-app-server
+      # Desktop's nix builds of this app pull from this cache (CI fills it)
       caches:
         - url: https://pub-18ed8210d82a4563a7e7269c4ce48a1c.r2.dev
-          key: dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk=
+          key: "dimos-nix-cache-1:f6JE9qRFzxGAbwEYBxRkB7LsSYvIVv9BXfhsRm0kqPk="
         - url: https://dimos-desktop.cachix.org
-          key: dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ=
+          key: "dimos-desktop.cachix.org-1:A4P35aGJGmCan92LWyamtSFXMqaVE+VRFYnrJ8QMTeQ="
       prebuilt:
         aarch64-linux:
           - packages.aarch64-linux.dimosApp
@@ -1306,6 +1397,8 @@ follows:
         x86_64-linux:
           - packages.x86_64-linux.dimosApp
           - packages.aarch64-darwin.dimosApp-x86_64-linux
+encodings:
+  Png: { use: { path: png-1.0.0.yaml, sha256: 6c738c8fb0e1aa726a70e0a7375d739f022157408170ce7e082b4bc799af2050 } }
 standards:
   desktop-app@1.0.0:
     path: ../../dimos/standards/desktop-app-1.0.0.yaml

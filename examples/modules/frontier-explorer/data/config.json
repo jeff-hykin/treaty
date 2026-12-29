@@ -1,0 +1,1 @@
+{"min_frontier_perimeter": 0.5, "occupancy_threshold": 99, "safe_distance": 3.0, "lookahead_distance": 5.0, "max_explored_distance": 10.0, "info_gain_threshold": 0.03, "num_no_gain_attempts": 2, "goal_timeout": 15.0}

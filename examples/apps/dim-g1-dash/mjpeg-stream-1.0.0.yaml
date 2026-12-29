@@ -1,0 +1,7 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  A live MJPEG stream: an HTTP body of type `multipart/x-mixed-replace; boundary=<b>` (`frame` unless the camera
+  says otherwise) that never ends. Each part is `--<b>`, then headers `Content-Type: image/jpeg`,
+  `X-Timestamp: <capture time in ms>` and `Content-Length: <n>`, a blank line, and n bytes of one JPEG frame.
+  Read parts by Content-Length.

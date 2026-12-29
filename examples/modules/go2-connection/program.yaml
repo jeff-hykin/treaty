@@ -1,0 +1,248 @@
+# GO2Connection (dimos packages/dimos-unitree/python/dimos/robot/unitree/go2/connection.py, on the ConnectionModule
+# base in packages/dimos-control/python/dimos/control/connection/connection_module.py).
+# A Unitree Go2 over WebRTC (or MuJoCo / DimSim): lidar, camera and odometry out, body velocities and sport
+# commands in. Under --replay (or ip fake/mock/replay) GO2Connection.blueprint() builds a Go2Replay instead.
+
+name: go2-connection
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: GO2Connection
+      description: a Unitree Go2; on start it stands up, balance-stands, and sets rage mode and obstacle avoidance
+        from config; on stop it lies down
+      runs: { python: "dimos.robot.unitree.go2.connection:GO2Connection" }
+      inputs:
+        cmd_vel:
+          encoding: !encoding msgs.geometry_msgs.Twist
+          description: body velocity (linear.x, linear.y m/s, angular.z rad/s), sent to the dog as is
+          optional: true
+        velocity_command:
+          encoding: !encoding BaseJointVelocities
+          description: the same body velocity as the base joints' velocities, checked against their limits and
+            halted when none arrives for deadman_timeout_s
+          optional: true
+      outputs:
+        lidar:
+          encoding: !encoding msgs.sensor_msgs.PointCloud2
+          description: the dog's lidar cloud, registered in the odom frame; none when config.lidar is false
+          optional: true
+        # declared by the Pointcloud spec; GO2Connection itself never publishes it
+        pointcloud:
+          encoding: !encoding msgs.sensor_msgs.PointCloud2
+          optional: true
+        odom:
+          encoding: !encoding OdomPose
+          description: the dog's pose in odom_frame_id
+        odometry:
+          encoding: !encoding msgs.nav_msgs.Odometry
+          description: pose and body velocity (estimated from consecutive poses at most odom_timeout_s apart);
+            frame_id odom_frame_id, child base_link
+        joint_state:
+          encoding: !encoding BaseJointVelocities
+          description: the body velocity estimated from odometry, as the base joints' velocities
+        color_image:
+          encoding: !encoding msgs.sensor_msgs.Image
+          description: the front camera, in camera_optical; none when config.camera is false
+          optional: true
+        camera_info:
+          encoding: !encoding msgs.sensor_msgs.CameraInfo
+          description: the front camera's 720p calibration, restamped
+          rate_hz: 1
+          optional: true
+        tf:
+          encoding: !encoding msgs.tf2_msgs.TFMessage
+          description: odom -> base_link -> camera_link -> camera_optical from each odom pose; none when publish_tf
+            is false
+      config: !encoding Config
+      rpcs:
+        move:
+          description: send a body velocity, for duration seconds (0 = once); false when the dog refuses
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [twist, { duration: { default: 0.0 } }]
+            - at: [twist]
+              encodings: TwistValue
+            - at: [duration]
+              encodings: NonNegativeNumber
+          returns: !encoding dimos.Bool
+        standup:
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+        liedown:
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+        balance_stand:
+          description: BalanceStand, the neutral state for switching locomotion modes
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Bool
+        set_rage_mode:
+          description: rage mode (about 2.5 m/s) on or off; a no-op in simulation
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [enable]
+            - at: [enable]
+              encodings: dimos.Bool
+          returns: !encoding dimos.Bool
+        sport_command:
+          description: a parameterless SPORT_MOD command by its Unitree api_id (Hello, Damp, ...)
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [api_id]
+            - at: [api_id]
+              encodings: dimos.Int
+          returns: !encoding dimos.Bool
+        set_light:
+          description: head LED brightness, 0 (off) to 10
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [level]
+            - at: [level]
+              encodings: [cbor, { use: cddl, rule: "0..10" }]
+          returns: !encoding dimos.Bool
+        set_obstacle_avoidance:
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [{ enabled: { default: true } }]
+            - at: [enabled]
+              encodings: dimos.Bool
+          returns: !encoding dimos.Bool
+        switch_joystick:
+          description: the firmware's joystick listening on or off (WASD stick emulation needs it on)
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [{ enable: { default: true } }]
+            - at: [enable]
+              encodings: dimos.Bool
+          returns: !encoding dimos.Bool
+        stop_movement:
+          description: zero the base now
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.ReturnsNothing
+        battery_soc:
+          description: battery charge in percent, null until the first low-level state arrives
+          args: !encoding dimos.NoArgs
+          returns: !encoding BatteryPercent
+        publish_request:
+          description: publish data on a WebRTC topic and return the dog's answer
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [topic, data]
+            - at: [topic]
+              encodings: dimos.Str
+            - at: [data]
+              encodings: [cbor, { use: cddl, rule: "{ * tstr => any }" }]
+          returns: !encoding [cbor, { use: cddl, rule: "{ * any => any }" }]
+        status:
+          description: a snapshot of the connection (ConnectionModule.status)
+          args: !encoding dimos.NoArgs
+          returns: !encoding ConnectionStatus
+      skills:
+        get_battery_soc:
+          description: Returns the robot's battery state-of-charge as a percentage (0-100). Use this skill to answer
+            battery / power / charge questions. Returns None if no low-level state has been received yet.
+          args: !encoding dimos.NoArgs
+          returns: !encoding BatteryPercent
+  # Not a TfModule: it publishes these edges itself, local frames under frame_id_prefix (not the blueprint namespace)
+  # and the odom frame unprefixed, so every namespaced dog hangs off one root.
+  - dimos-tf-module@1.0.0:
+      module: GO2Connection
+      frames_global:
+        odom: world
+      frames_local:
+        base_link: base_link
+        camera_link: camera_link
+        camera_optical: camera_optical
+      edges:
+        - [odom, base_link]
+        - [base_link, camera_link]
+        - [camera_link, camera_optical]
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          source: { type: string, default: go2 }
+          # GO2_MODEL: base_link with three planar joints (go2/base_forward, go2/base_lateral, go2/base_turn)
+          model: { type: [object, "null"] }
+          joint_commands:
+            type: object
+            additionalProperties: { type: array, items: { enum: [position, velocity, effort, kp, kd] } }
+            default: { go2/base_forward: [velocity], go2/base_lateral: [velocity], go2/base_turn: [velocity] }
+          deadman_timeout_s: { type: number, exclusiveMinimum: 0, default: 0.1 }
+          # consecutive odom poses further apart than this give no velocity
+          odom_timeout_s: { type: number, exclusiveMinimum: 0, maximum: 1.7976931348623157e308, default: 0.2 }
+          # default: ROBOT_IP / --robot-ip; required for the WebRTC backend; fake/mock/replay/mujoco pick a backend
+          ip: { type: [string, "null"] }
+          mode: { enum: [default, rage], default: default }
+          lidar: { type: boolean, default: true }
+          camera: { type: boolean, default: true }
+          velocity_api: { type: boolean, default: false }
+          # seconds between resends of the command during a timed move
+          timed_move_resend_period_s: { type: number, exclusiveMinimum: 0, maximum: 1.7976931348623157e308, default: 0.01 }
+          # "mcf" for stairs, "normal" for basic, null leaves it as is
+          motion_mode: { type: [string, "null"], default: null }
+          # per-device AES-128 key (Go2 firmware >= 1.1.15)
+          aes_128_key: { type: [string, "null"], default: null }
+          obstacle_avoidance: { type: boolean, default: true }
+          replay_exit: { type: boolean, default: false }
+          replay_loop: { type: boolean, default: false }
+          # MujocoConfig / DimSimConfig, used under --simulation
+          mujoco: { type: object }
+          dimsim: { type: object }
+          # the odometry's tf parent; rename it when another odom source owns the tree's root (DimSim needs world)
+          odom_frame_id: { type: string, default: world }
+          # off where another module owns the base_link edge; odom keeps publishing
+          publish_tf: { type: boolean, default: true }
+  BaseJointVelocities:
+    - msgs.sensor_msgs.JointState
+    - at: [name]
+      encodings:
+        use: json-schema
+        schema: { type: array, items: { enum: [go2/base_forward, go2/base_lateral, go2/base_turn] } }
+  OdomPose:
+    - msgs.geometry_msgs.PoseStamped
+    - at: [header, frame_id]
+      encodings: { use: json-schema, schema: { type: string, minLength: 1 } }
+  TwistValue:
+    - use: dimos.MsgValue
+      class: "dimos.msgs.geometry_msgs.Twist:Twist"
+    - at: [lcm]
+      encodings: msgs.geometry_msgs.Twist
+  NonNegativeNumber: [cbor, { use: cddl, rule: "(0.0..1.7976931348623157e308) / uint" }]
+  BatteryPercent: [cbor, { use: cddl, rule: "0..100 / null" }]
+  # a dataclass reply: tag 4048 [class, {field: value}]
+  ConnectionStatus:
+    - cbor
+    - use: cddl
+      rule: |
+        #6.4048([
+          "dimos.control.connection.connection_module:ConnectionStatus",
+          {
+            session_id: tstr,
+            connected: bool,
+            last_command_time: float / int / null,
+            deadman_fired: bool,
+            last_rejection: tstr / null,
+            last_error: tstr / null,
+          }
+        ])
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }
+  dimos-tf-module@1.0.0: { path: ../../dimos/standards/dimos-tf-module-1.0.0.yaml, sha256: cd1b8f84456fb71a4b82936fe08dc600f01c89019d90aaa1a2622a5d74d4fe15 }

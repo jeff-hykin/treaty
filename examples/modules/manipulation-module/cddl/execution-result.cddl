@@ -1,0 +1,90 @@
+; the first rule is the root (CDDL has no import, so every file here repeats the same shared rules)
+reply = execution-result
+
+; python's encode(): a tuple may arrive tagged 4040; a message is tag 4047 [class, LCM bytes];
+; an Enum tag 4046 [class, value] (auto() values from 1); a dataclass tag 4048 [class, {field: value}]
+tuple<T> = #6.4040(T) / T
+number = float / int
+vec3 = tuple<[number, number, number]>
+msg<C> = #6.4047([C, bstr])
+pose-stamped = msg<"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped">
+joint-state = msg<"dimos.msgs.sensor_msgs.JointState:JointState">
+joint-trajectory = msg<"dimos.msgs.trajectory_msgs.JointTrajectory:JointTrajectory">
+; a python-only message (no .lcm): its bytes are TrajectoryStatus.lcm_encode()'s own layout
+trajectory-status = msg<"dimos.msgs.trajectory_msgs.TrajectoryStatus:TrajectoryStatus">
+
+operation-status = #6.4046(["dimos.manipulation.manipulation_spec:OperationStatus", 1..4])
+plan-status = #6.4046(["dimos.manipulation.manipulation_spec:PlanStatus", 1..5])
+execution-status = #6.4046(["dimos.manipulation.manipulation_spec:ExecutionStatus", 1..11])
+command-status = #6.4046(["dimos.manipulation.manipulation_spec:CommandStatus", 1..3])
+planning-status = #6.4046(["dimos.manipulation.planning.spec.enums:PlanningStatus", 1..8])
+trajectory-execution-status = #6.4046(["dimos.control.tasks.trajectory_task.trajectory_task:TrajectoryExecutionStatus", 1..7])
+
+generated-plan = #6.4048(["dimos.manipulation.planning.spec.models:GeneratedPlan", {
+  group_ids: tuple<[* tstr]>,
+  trajectory: joint-trajectory,
+  path: [* joint-state],
+  status: planning-status,
+  planning_time: number,
+  path_length: number,
+  iterations: int,
+  message: tstr,
+  plan_id: tstr,
+}])
+plan-result = #6.4048(["dimos.manipulation.manipulation_spec:PlanResult", {
+  status: plan-status,
+  message: tstr,
+  plan: generated-plan / null,
+}])
+trajectory-execution-result = #6.4048(["dimos.control.tasks.trajectory_task.trajectory_task:TrajectoryExecutionResult", {
+  status: trajectory-execution-status,
+  message: tstr,
+}])
+execution-result = #6.4048(["dimos.manipulation.manipulation_spec:ExecutionResult", {
+  status: execution-status,
+  message: tstr,
+  coordinator_result: trajectory-execution-result / null,
+  trajectory_status: trajectory-status / null,
+}])
+command-result = #6.4048(["dimos.manipulation.manipulation_spec:CommandResult", {
+  status: command-status,
+  message: tstr,
+}])
+move-result = #6.4048(["dimos.manipulation.manipulation_spec:MoveResult", {
+  plan: plan-result,
+  execution: execution-result / null,
+  delta: vec3,
+  check_collision: bool,
+}])
+planning-group-info = #6.4048(["dimos.manipulation.manipulation_spec:PlanningGroupInfo", {
+  id: tstr,
+  joint_names: tuple<[* tstr]>,
+  base_frame: tstr,
+  tip_frame: tstr / null,
+  has_gripper: bool,
+}])
+planning-group-state = #6.4048(["dimos.manipulation.manipulation_spec:PlanningGroupState", {
+  joints: joint-state / null,
+  end_effector_pose: pose-stamped / null,
+  gripper_position: number / null,
+  joint_presets: { * tstr => joint-state },
+}])
+snapshot = #6.4048(["dimos.manipulation.manipulation_spec:ManipulationSnapshot", {
+  timestamp: number,
+  operation_status: operation-status,
+  error: tstr / null,
+  has_pending_plan: bool,
+  execution_status: execution-status,
+  groups: { * tstr => planning-group-state },
+}])
+; surface_top: the highest the surface under the box is (m), null when unknown
+object-box = #6.4048(["dimos.manipulation.manipulation_spec:ObjectBox", {
+  center: vec3,
+  size: vec3,
+  surface_top: number / null,
+}])
+; a class with cbor_encode(): tag 4054 [class, what cbor_encode returns]
+grasp-candidate-array = #6.4054(["dimos.msgs.manipulation_msgs.GraspCandidateArray:GraspCandidateArray", {
+  header: msg<"dimos.msgs.std_msgs.Header:Header">,
+  candidates: [* any],
+}])

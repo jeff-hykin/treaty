@@ -1,0 +1,60 @@
+# Client (dimos examples/rpc_calls.py). The caller half of dimos's RPC example: its `calc: ComputeSpec` annotation
+# asks the coordinator for a module with compute1 and compute2, which it calls once on start.
+
+name: rpc-client
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: Client
+      runs: { python: "examples.rpc_calls:Client" }
+      config: !encoding Config
+      refs:
+        calc: !encoding ComputeSpec
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          # null: the one module of the blueprint that implements ComputeSpec
+          calc: { default: null }
+    - at: [calc]
+      encodings: ComputeSpec
+  # what the client needs of the module it calls (ComputeSpec in rpc_calls.py); it sends compute1(2, 3) and
+  # compute2(1.5, 2.5)
+  # dimos.ModuleRef by its file: through the dimos. alias, main.js resolves the !encoding names below in the
+  # library's scope instead of this file's
+  ComputeSpec:
+    use: { path: ../../dimos/encodings/dimos-module-ref-1.0.0.yaml, sha256: 7f251ceafb2d9ef3b2141c0f5c5f9bc207158cfd8b281f6a99076271cd2f5b42 }
+    implements:
+      - rpcs:
+          compute1:
+            args: !encoding
+              - cbor
+              - use: dimos.RpcCall
+                params: [a, b]
+              - at: [a]
+                encodings: dimos.Int
+              - at: [b]
+                encodings: dimos.Int
+            returns: !encoding dimos.Int
+          compute2:
+            args: !encoding
+              - cbor
+              - use: dimos.RpcCall
+                params: [a, b]
+              - at: [a]
+                encodings: dimos.Number
+              - at: [b]
+                encodings: dimos.Number
+            returns: !encoding dimos.Number
+
+imports:
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

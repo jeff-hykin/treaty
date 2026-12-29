@@ -1,4 +1,8 @@
-# Lite Record: converted from dimos.yaml (spec v1.11) by scripts/dimos_yaml_to_program.js
+# Lite Record: a handheld sensor recorder (RealSense, Orbbec and OAK-D cameras, a Livox Mid-360 lidar, a GPS) writing
+# one mcap per recording. It needs no dimos: its server (bin/dimos-app-server, the lite_record binary) drives the
+# sensors itself. The app's contract with DimOS Desktop:
+# https://github.com/dimensionalOS/dimos-desktop-releases/blob/main/docs/apps.md
+# Converted from dimos.yaml spec v1.11 by scripts/dimos_yaml_to_program.js, then refined by hand.
 
 name: lite-record
 version: 0.2.0
@@ -85,6 +89,7 @@ follows:
       env:
         DIMOS_APP.socket: the unix socket the recorder serves its page and API on (--port stands in outside Desktop)
         DIMOS_APP.dataDir: where the settings live (settings.json), since an update replaces the checkout
+      # only this app's own page calls these
       private:
         - app.js
         - style.css
@@ -108,28 +113,32 @@ follows:
       info:
         title: Lite Record
         version: 1.0.0
-        description: "A handheld sensor recorder: RealSense, Orbbec and OAK-D cameras, a Livox Mid-360 lidar and a GPS, recorded
-          into one mcap file on this machine"
+        description: >-
+          A handheld sensor recorder: RealSense, Orbbec and OAK-D cameras, a Livox Mid-360 lidar and a GPS, recorded
+          into one mcap file on this machine
         x-when: you need to record sensor data with the handheld rig, or find, rename or post-process its recordings
       paths:
         /api/status:
           get:
-            description: "The recorder's state. Takes nothing; answers JSON: recording ({active, path, seconds, bytes, messages,
+            description: >-
+              The recorder's state. Takes nothing; answers JSON: recording ({active, path, seconds, bytes, messages,
               dropped, topics: per-topic counts}), sensors (each one's engaged state and errors), the settings in force,
-              and the preview topics"
+              and the preview topics
             x-when: you need to know whether it is recording, which sensors are working, or how much it dropped
             x-dimos-role: context
         /api/settings:
           put:
-            description: "Change settings. Body: a JSON object with only the keys to change (merged over the settings in force,
-              nested objects key by key), e.g. {\"orbbec\": {\"fps\": 15}} or {\"engage\": [\"livox\", \"orbbec\",
-              \"gps\"]}. Answers the same JSON as GET api/status; a setting the rig can't take gets 400 {error}"
+            description: >-
+              Change settings. Body: a JSON object with only the keys to change (merged over the settings in force,
+              nested objects key by key), e.g. {"orbbec": {"fps": 15}} or {"engage": ["livox", "orbbec", "gps"]}.
+              Answers the same JSON as GET api/status; a setting the rig can't take gets 400 {error}
             x-when: you need to change a camera's resolution or rate, the recording directory, or what starts at boot
         /api/record/start:
           post:
-            description: "Start a recording of every engaged sensor into a new mcap in the recording directory. Body (optional):
-              JSON {\"name\": \"...\"} for the file's name. Answers the recording's status; 400 {error} if one is
-              already running or nothing is engaged"
+            description: >-
+              Start a recording of every engaged sensor into a new mcap in the recording directory. Body (optional):
+              JSON {"name": "..."} for the file's name. Answers the recording's status; 400 {error} if one is already
+              running or nothing is engaged
             x-when: you need to start recording
         /api/record/stop:
           post:
@@ -137,22 +146,19 @@ follows:
             x-when: you need to stop the recording
         /api/sensors/{kind}/{action}:
           post:
-            description: "Open or close one sensor. kind: realsense, orbbec, oakd, livox or gps. action: engage (open it), restart
-              (close and reopen a wedged one) or disengage (release it). Answers every sensor's status"
+            description: >-
+              Open or close one sensor. kind: realsense, orbbec, oakd, livox or gps. action: engage (open it), restart
+              (close and reopen a wedged one) or disengage (release it). Answers every sensor's status
             x-when: you need to turn a sensor on or off, or restart one that stopped sending
             parameters:
-              - name: kind
-                in: path
-                required: true
-                description: realsense, orbbec, oakd, livox or gps
-                schema:
-                  type: string
-              - name: action
-                in: path
-                required: true
-                description: engage, restart or disengage
-                schema:
-                  type: string
+              - {
+                  name: kind,
+                  in: path,
+                  required: true,
+                  description: "realsense, orbbec, oakd, livox or gps",
+                  schema: { type: string }
+                }
+              - { name: action, in: path, required: true, description: "engage, restart or disengage", schema: { type: string } }
         /api/recordings:
           get:
             description: Every recording in the recording directory. Takes nothing; answers a JSON list of {name, bytes, modified,
@@ -163,54 +169,36 @@ follows:
             description: Delete the recording called name (a file name from api/recordings). Refused while it is being recorded
             x-when: the person asked you to delete a recording
             parameters:
-              - name: name
-                in: path
-                required: true
-                description: the recording's file name
-                schema:
-                  type: string
+              - { name: name, in: path, required: true, description: the recording's file name, schema: { type: string } }
         /api/recordings/{name}/summary:
           get:
             description: What a recording holds. name is its file name; answers JSON with its duration, topics, message counts and
               rates
             x-when: you need to know what a recording contains or how long it is
             parameters:
-              - name: name
-                in: path
-                required: true
-                description: the recording's file name
-                schema:
-                  type: string
+              - { name: name, in: path, required: true, description: the recording's file name, schema: { type: string } }
         /api/recordings/{name}/rename:
           post:
             description: 'Rename a recording. name is its current file name; body: JSON {"name": "new name"}'
             x-when: you need to rename a recording
             parameters:
-              - name: name
-                in: path
-                required: true
-                description: the recording's current file name
-                schema:
-                  type: string
+              - { name: name, in: path, required: true, description: the recording's current file name, schema: { type: string } }
         /api/recordings/{name}/convert:
           post:
-            description: Post-process a recording in place (images into formats Foxglove and rerun decode, and the other
+            description: >-
+              Post-process a recording in place (images into formats Foxglove and rerun decode, and the other
               post_process steps). Query reclaim=true frees each source chunk once its replacement is verified (destroys
               the original as it goes). Answers when it starts; GET api/convert follows it
             x-when: you need a recording made viewable in Foxglove or rerun
             parameters:
-              - name: name
-                in: path
-                required: true
-                description: the recording's file name
-                schema:
-                  type: string
-              - name: reclaim
-                in: query
-                required: false
-                description: free the source as it goes (true or false)
-                schema:
-                  type: boolean
+              - { name: name, in: path, required: true, description: the recording's file name, schema: { type: string } }
+              - {
+                  name: reclaim,
+                  in: query,
+                  required: false,
+                  description: free the source as it goes (true or false),
+                  schema: { type: boolean }
+                }
   - nix-package@1.0.0:
       packages:
         aarch64-darwin: packages.aarch64-darwin.dimosApp

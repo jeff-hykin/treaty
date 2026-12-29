@@ -214,3 +214,41 @@ Deno.test("standards: requires and links", async () => {
 `))
     assertMatch(errors.join("\n"), /\/module is "NotAModule", but no dimos-module@2 entry has that \/name/)
 })
+
+Deno.test("one_of accepts any choice, and cddl takes a root and includes", async () => {
+    const program = join(repoRoot, "examples/modules/box-filter", `.test-${crypto.randomUUID()}.yaml`)
+    const rulesPath = join(repoRoot, "examples/modules/box-filter", `.test-${crypto.randomUUID()}.cddl`)
+    const sharedPath = join(repoRoot, "examples/modules/box-filter", `.test-${crypto.randomUUID()}.cddl`)
+    await Deno.writeTextFile(rulesPath, "first = int\npair = [name, name]\n")
+    await Deno.writeTextFile(sharedPath, "name = tstr\n")
+    const hashOf = async (path) => sha256Hex(await Deno.readFile(path))
+    await Deno.writeTextFile(program, `name: t
+version: 0.0.1
+follows: []
+encodings:
+  Pair:
+    use: cddl
+    path: ${rulesPath.split("/").at(-1)}
+    sha256: ${await hashOf(rulesPath)}
+    root: pair
+    includes: [{ path: ${sharedPath.split("/").at(-1)}, sha256: ${await hashOf(sharedPath)} }]
+  PairOrNull:
+    - cbor
+    - one_of: [Pair, { use: cddl, rule: "null" }]
+`)
+    try {
+        const { errors, table } = await checkProgram(program, { offline: true })
+        assertEquals(errors, [])
+        assertEquals(decodeWith(table.get("PairOrNull").node, encodeCbor(["a", "b"]), []), ["a", "b"])
+        assertEquals(decodeWith(table.get("PairOrNull").node, encodeCbor(null), []), null)
+        let threw = false
+        try {
+            decodeWith(table.get("PairOrNull").node, encodeCbor(["a", 1]), [])
+        } catch {
+            threw = true
+        }
+        assert(threw)
+    } finally {
+        await Promise.all([program, rulesPath, sharedPath].map((path) => Deno.remove(path)))
+    }
+})

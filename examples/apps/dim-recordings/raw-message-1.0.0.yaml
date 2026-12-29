@@ -1,0 +1,6 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  One recorded message's bytes exactly as they were published (a .db's lz4 framing undone): for a dimos stream, the
+  LCM encoding of the stream's message type (GET api/recordings/{id} names each stream's type), so which encoding it
+  is depends on the stream asked for. The x-message-time header is its time.

@@ -397,6 +397,9 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
             errors.push(`${path}: {at: ...} only works inside a list, after an entry that has parts`)
             return null
         }
+        if ("one_of" in expression) {
+            return compileOneOf(expression, path)
+        }
         if (!("use" in expression)) {
             errors.push(`${path}: an encoding object needs use: (or at:)`)
             return null
@@ -404,14 +407,15 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
         return compileUse(expression, path)
     }
 
-    async function compileUse(expression, path) {
+    /** innerScope: the compiler whose names the !encoding values inside the details use (the one they were written in) */
+    async function compileUse(expression, path, innerScope = null) {
         const { use, ...details } = expression
         const hasDetails = Object.keys(details).length > 0
         let target = use
         const dotted = typeof use == "string" ? splitDotted(use) : null
         if (dotted) {
             const libraryCompiler = await library(dotted[0], path)
-            return libraryCompiler && libraryCompiler.compileUse({ ...details, use: dotted[1] }, path)
+            return libraryCompiler && libraryCompiler.compileUse({ ...details, use: dotted[1] }, path, innerScope ?? self)
         }
         if (typeof use == "string" && !builtins.has(use)) {
             if (!(use in table)) {
@@ -425,7 +429,7 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
             const chasedDotted = typeof target == "string" ? splitDotted(target) : null
             if (chasedDotted) {
                 const libraryCompiler = await library(chasedDotted[0], path)
-                return libraryCompiler && libraryCompiler.compileUse({ ...details, use: chasedDotted[1] }, path)
+                return libraryCompiler && libraryCompiler.compileUse({ ...details, use: chasedDotted[1] }, path, innerScope ?? self)
             }
             if (typeof target == "string" && !builtins.has(target)) {
                 errors.push(`${path}: ${use} takes no details (only a built-in schema language or a template does)`)
@@ -490,7 +494,7 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
         }
         // encodings written inside the details (a module-ref's protocols) are checked too
         for (const [innerPath, innerExpression] of findEncodings(details, `${path}.details`)) {
-            await compile(innerExpression, innerPath)
+            await (innerScope ?? self).compile(innerExpression, innerPath)
         }
         let parts = null
         try {
@@ -499,6 +503,20 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
             errors.push(`${path}: ${error.message}`)
         }
         return { node: { kind: "file", loaded, path, details }, parts, locate: file.parts?.locate ?? null }
+    }
+
+    // data conforms when any one of the choices accepts it (a PoseStamped or null)
+    async function compileOneOf(expression, path) {
+        const { one_of: choices, ...rest } = expression
+        if (Object.keys(rest).length || !Array.isArray(choices) || choices.length < 2) {
+            errors.push(`${path}: {one_of: [...]} takes a list of two or more encodings and nothing else`)
+            return null
+        }
+        const compiled = []
+        for (const [index, choice] of choices.entries()) {
+            compiled.push(await compile(choice, `${path}.one_of[${index}]`))
+        }
+        return { node: { kind: "one_of", choices: compiled.map((choice) => choice?.node ?? null), path }, parts: null }
     }
 
     async function compileList(list, path) {
@@ -527,7 +545,9 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
                     notes.push(`${itemPath}: the entries before it name no parts, so "${at[0]}" was not checked`)
                 }
                 const inner = await compile(encodings, `${itemPath}.encodings`)
-                const located = locate[at[0]] ? [...locate[at[0]], ...at.slice(1)] : null
+                // a template's "*" locate is every part's location, with "*" standing for the part's name
+                const pattern = locate[at[0]] ?? (locate["*"] ? locate["*"].map((piece) => (piece == "*" ? at[0] : piece)) : null)
+                const located = pattern ? [...pattern, ...at.slice(1)] : null
                 items.push({ kind: "at", address: at, located, node: inner?.node ?? null, path: itemPath })
                 continue
             }
@@ -542,5 +562,6 @@ function makeCompiler({ table, imports, context, errors, notes, libraries, where
         return { node: { kind: "list", items, path }, parts }
     }
 
-    return { compile, compileUse, compileTableEntry, compiledTable }
+    const self = { compile, compileUse, compileTableEntry, compiledTable }
+    return self
 }

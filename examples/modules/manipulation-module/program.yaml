@@ -1,0 +1,498 @@
+# ManipulationModule (dimos packages/dimos-manipulation/python/dimos/manipulation/manipulation_module.py; its result
+# types in manipulation_spec.py). Plans arm motions for named planning groups against a planning world (the robot
+# model, obstacles, a voxel map), previews them, and executes them through a ControlCoordinator's trajectory tasks.
+# Agent skills for it live in a separate adapter module, so it has none of its own.
+# The rpc returns are python dataclasses and enums; their CDDL is in cddl/ (one root per file).
+
+name: manipulation-module
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: ManipulationModule
+      description: group-native motion planning and execution; one plan pending at a time (plan, preview, execute)
+      runs: { python: "dimos.manipulation.manipulation_module:ManipulationModule" }
+      inputs:
+        coordinator_joint_state:
+          encoding: !encoding msgs.sensor_msgs.JointState
+          description: the coordinator's joint readings, which keep the planning world's robot where the robot is
+        odometry:
+          encoding: !encoding msgs.nav_msgs.Odometry
+          description: where a planar-base model's base is (its x, y, yaw joints); older than 1 s counts as unknown
+          optional: true
+        voxel_map:
+          encoding: !encoding msgs.sensor_msgs.PointCloud2
+          description: the occupied cells of a mapped workspace in world_frame, voxel_map_resolution apart; each one
+            replaces the last as one obstacle
+          optional: true
+        objects:
+          encoding: !encoding DetectedObjects
+          description: perceived objects, synced into the planning world by refresh_obstacles
+          optional: true
+      outputs:
+        tf:
+          encoding: !encoding msgs.tf2_msgs.TFMessage
+          description: the robot model's links (and tf_extra_links) posed from its joints, plus static_transforms
+      config: !encoding Config
+      refs:
+        _control_coordinator: !encoding
+          use: dimos.ModuleRef
+          implements:
+            - rpcs:
+                # a task command by name: execute {trajectory, current_positions}, cancel {}, get_status {t_now},
+                # get_normalized {} (a gripper task); answers whatever the task's method returns
+                task_invoke:
+                  args: !encoding
+                    - cbor
+                    - use: dimos.RpcCall
+                      params: [task_name, method, { kwargs: { default: null } }]
+                    - at: [task_name]
+                      encodings: dimos.Str
+                    - at: [method]
+                      encodings: dimos.Str
+                    - at: [kwargs]
+                      encodings: [cbor, { use: cddl, rule: "{ * tstr => any } / null" }]
+                  returns: !encoding dimos.AnyCbor
+                get_joint_positions:
+                  args: !encoding dimos.NoArgs
+                  returns: !encoding [cbor, { use: cddl, rule: "{ * tstr => float / int }" }]
+        # PointCloudBoxFilterSpec: ignore_object / hold_object cut the target out of the voxel map
+        _box_filter: !encoding
+          use: dimos.ModuleRef
+          optional: true
+          implements:
+            - rpcs:
+                set_box:
+                  args: !encoding
+                    - cbor
+                    - use: dimos.RpcCall
+                      params: [name, pose, size, { frame_id: { default: null } }]
+                    - at: [name]
+                      encodings: dimos.Str
+                    - at: [pose]
+                      encodings: PoseValue
+                    - at: [size]
+                      encodings: Vector3Value
+                    - at: [frame_id]
+                      encodings: dimos.OptionalStr
+                  returns: !encoding dimos.Bool
+                clear_box:
+                  args: !encoding
+                    - cbor
+                    - use: dimos.RpcCall
+                      params: [name]
+                    - at: [name]
+                      encodings: dimos.Str
+                  returns: !encoding dimos.Bool
+        # RidingBoxFilterSpec: hold_object keeps a box riding on the tool tip out of the voxel map
+        _riding: !encoding
+          use: dimos.ModuleRef
+          optional: true
+          implements:
+            - rpcs:
+                ride_box:
+                  args: !encoding
+                    - cbor
+                    - use: dimos.RpcCall
+                      params: [name, pose, size, frame_id]
+                    - at: [name]
+                      encodings: dimos.Str
+                    - at: [pose]
+                      encodings: PoseValue
+                    - at: [size]
+                      encodings: Vector3Value
+                    - at: [frame_id]
+                      encodings: dimos.Str
+                  returns: !encoding dimos.Bool
+                drop_box:
+                  args: !encoding
+                    - cbor
+                    - use: dimos.RpcCall
+                      params: [name]
+                    - at: [name]
+                      encodings: dimos.Str
+                  returns: !encoding dimos.Bool
+      rpcs:
+        get_state:
+          description: one snapshot of every planning group (joints, end-effector pose, gripper, presets) and the
+            operation and execution status
+          args: !encoding dimos.NoArgs
+          returns: !encoding Snapshot
+        list_planning_groups:
+          args: !encoding dimos.NoArgs
+          returns: !encoding PlanningGroups
+        plan_to_joints:
+          description: plan one synchronized joint target per group, without moving; the plan becomes the pending one
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [targets, { speed_scale: { default: null } }]
+            - at: [targets]
+              encodings: [cbor, { use: cddl, rule: "{ + tstr => #6.4047([\"dimos.msgs.sensor_msgs.JointState:JointState\", bstr]) }" }]
+            - at: [speed_scale]
+              encodings: SpeedScale
+          returns: !encoding PlanResult
+        plan_to_poses:
+          description: plan one synchronized end-effector pose per group, without moving
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [targets, { speed_scale: { default: null } }]
+            - at: [targets]
+              encodings: [cbor, { use: cddl, rule: "{ + tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }" }]
+            - at: [speed_scale]
+              encodings: SpeedScale
+          returns: !encoding PlanResult
+        move_linear:
+          description: plan and (unless blocking is false) execute a straight world-frame move of one end effector by
+            (dx, dy, dz) metres
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params:
+                - { dx: { default: 0.0 } }
+                - { dy: { default: 0.0 } }
+                - { dz: { default: 0.0 } }
+                - { planning_group: { default: null } }
+                - { check_collision: { default: true } }
+                - { speed_scale: { default: null } }
+                - { blocking: { default: true } }
+                - { timeout: { default: null } }
+            - at: [dx]
+              encodings: dimos.Number
+            - at: [dy]
+              encodings: dimos.Number
+            - at: [dz]
+              encodings: dimos.Number
+            - at: [planning_group]
+              encodings: dimos.OptionalStr
+            - at: [check_collision]
+              encodings: dimos.Bool
+            - at: [speed_scale]
+              encodings: SpeedScale
+            - at: [blocking]
+              encodings: dimos.Bool
+            - at: [timeout]
+              encodings: Timeout
+          returns: !encoding MoveResult
+        preview_plan:
+          description: animate a generated plan (default the pending one) in the visualizer
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [{ plan: { default: null } }, { duration: { default: null } }]
+            - at: [plan]
+              encodings: [cbor, { use: cddl, path: cddl/optional-generated-plan.cddl, sha256: f7e2de41937f613cf81bc1cc3c763b128f7bf113ca8859db8c32ad14350f9277 }]
+            - at: [duration]
+              encodings: Timeout
+          returns: !encoding CommandResult
+        clear_planned_path:
+          args: !encoding dimos.NoArgs
+          returns: !encoding CommandResult
+        get_visualization_url:
+          description: the visualizer's URL, null when visualization is off
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.OptionalStr
+        execute:
+          description: dispatch the pending plan to the coordinator's trajectory tasks; blocking waits for the outcome
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              # plan_id is keyword-only in python; RpcCall can't say so
+              params: [{ blocking: { default: true } }, { timeout: { default: null } }, { plan_id: { default: null } }]
+            - at: [blocking]
+              encodings: dimos.Bool
+            - at: [timeout]
+              encodings: Timeout
+            - at: [plan_id]
+              encodings: dimos.OptionalStr
+          returns: !encoding ExecutionResult
+        wait_for_execution:
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [{ timeout: { default: null } }]
+            - at: [timeout]
+              encodings: Timeout
+          returns: !encoding ExecutionResult
+        cancel:
+          description: cancel planning or execution without latching a failure
+          args: !encoding dimos.NoArgs
+          returns: !encoding ExecutionResult
+        show_grasp_proposals:
+          description: draw ranked grasp proposals in the visualizer
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [candidates]
+            - at: [candidates]
+              encodings: [cbor, { use: cddl, path: cddl/grasp-candidate-array.cddl, sha256: 311c8a7828296dc652df4c4e507bdfc586b687e12bac4264dd5dc97fea02de64 }]
+          returns: !encoding dimos.ReturnsNothing
+        set_gripper_position:
+          description: a planning group's gripper opening, 0.0 closed to 1.0 open
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [position, { planning_group: { default: null } }]
+            - at: [position]
+              encodings: [cbor, { use: json-schema, schema: { type: number, minimum: 0, maximum: 1 } }]
+            - at: [planning_group]
+              encodings: dimos.OptionalStr
+          returns: !encoding CommandResult
+        refresh_obstacles:
+          description: sync perceived objects seen for at least min_duration seconds into the planning world; how many
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [{ min_duration: { default: 0.0 } }]
+            - at: [min_duration]
+              encodings: dimos.Number
+          returns: !encoding [cbor, { use: cddl, rule: uint }]
+        get_obstacles:
+          description: the planning world's obstacle poses by name
+          args: !encoding dimos.NoArgs
+          returns: !encoding [cbor, { use: cddl, rule: "{ * tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }" }]
+        add_obstacle:
+          description: add an obstacle; returns its id, "" when refused (unknown shape, mesh without mesh_path)
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params:
+                - name
+                - pose
+                - shape
+                - { dimensions: { default: null } }
+                - { mesh_path: { default: null } }
+                - { touch_links: { default: null } }
+            - at: [name]
+              encodings: dimos.Str
+            - at: [pose]
+              encodings: PoseValue
+            - at: [shape]
+              encodings: dimos.Str
+            - at: [dimensions]
+              encodings: Dimensions
+            - at: [mesh_path]
+              encodings: dimos.OptionalStr
+            - at: [touch_links]
+              encodings: OptionalStrList
+          returns: !encoding dimos.Str
+        update_obstacle:
+          description: replace a whole obstacle by name; raises on an unknown shape or a mesh without mesh_path
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params:
+                - name
+                - pose
+                - shape
+                - { dimensions: { default: null } }
+                - { mesh_path: { default: null } }
+                - { color: { default: null } }
+            - at: [name]
+              encodings: dimos.Str
+            - at: [pose]
+              encodings: PoseValue
+            - at: [shape]
+              encodings: ObstacleShape
+            - at: [dimensions]
+              encodings: Dimensions
+            - at: [mesh_path]
+              encodings: dimos.OptionalStr
+            - at: [color]
+              encodings: [cbor, { use: cddl, rule: "[4*4 (float / int)] / null" }]
+          returns: !encoding dimos.Bool
+        update_obstacle_pose:
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [name, pose]
+            - at: [name]
+              encodings: dimos.Str
+            - at: [pose]
+              encodings: PoseValue
+          returns: !encoding dimos.Bool
+        attach_obstacle:
+          description: carry an obstacle on a robot link (attach only after lifting it clear)
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [obstacle_id, link, { touch_links: { default: null } }]
+            - at: [obstacle_id]
+              encodings: dimos.Str
+            - at: [link]
+              encodings: dimos.Str
+            - at: [touch_links]
+              encodings: OptionalStrList
+          returns: !encoding dimos.Bool
+        remove_obstacle:
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [obstacle_id]
+            - at: [obstacle_id]
+              encodings: dimos.Str
+          returns: !encoding dimos.Bool
+        ignore_object:
+          description: cut the object about to be grasped out of the voxel map (needs _box_filter); returns what it did
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [box]
+            - at: [box]
+              encodings: ObjectBox
+          returns: !encoding dimos.Str
+        hold_object:
+          description: carry the object the gripper closed on, riding on the tool tip (needs _box_filter and _riding)
+          args: !encoding
+            - cbor
+            - use: dimos.RpcCall
+              params: [box]
+            - at: [box]
+              encodings: ObjectBox
+          returns: !encoding dimos.Str
+        release_object:
+          description: let the held or ignored object back into the voxel map
+          args: !encoding dimos.NoArgs
+          returns: !encoding dimos.Str
+
+encodings:
+  Config:
+    - json
+    - use: json-schema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [model]
+        properties:
+          # RobotModelConfig: the robot model, its joints and planning groups
+          model:
+            type: object
+            required: [model, joint_names]
+            properties:
+              model: { type: object }
+              srdf_path: { type: [string, "null"], default: null }
+              base_pose: { type: object }
+              joint_names: { type: array, items: { type: string } }
+              base_link: { type: string, default: base_link }
+              planning_groups: { type: array, items: { type: object }, default: [] }
+              auto_convert_meshes: { type: boolean, default: false }
+              collision_exclusion_pairs:
+                type: array
+                default: []
+                items: { type: array, prefixItems: [{ type: string }, { type: string }], minItems: 2, maxItems: 2 }
+              tf_extra_links: { type: array, items: { type: string }, default: [] }
+              home_joints: { type: [array, "null"], items: { type: number }, default: null }
+              pre_grasp_offset: { type: number, default: 0.1 }
+              grasp_verification: { type: object }
+              gripper: { type: [object, "null"], default: null }
+          planning_timeout: { type: number, default: 10.0 }
+          world_backend: { enum: [drake, roboplan], default: roboplan }
+          visualization:
+            type: object
+            required: [backend]
+            properties: { backend: { enum: [viser, none] } }
+            default: { backend: none }
+          # roboplan needs world_backend roboplan; rrt_connect (the default with drake) needs drake
+          planner:
+            type: object
+            required: [backend]
+            properties: { backend: { enum: [roboplan, rrt_connect] } }
+            default: { backend: roboplan }
+          # null: roboplan_toppra with roboplan, simple_trapezoid with drake
+          trajectory_parametrization:
+            oneOf:
+              - type: "null"
+              - type: object
+                required: [backend]
+                properties:
+                  backend: { enum: [simple_trapezoid, roboplan_toppra] }
+                  velocity_scale: { type: number, exclusiveMinimum: 0, maximum: 1, default: 1.0 }
+                  acceleration_scale: { type: number, exclusiveMinimum: 0, maximum: 1, default: 1.0 }
+            default: null
+          kinematics:
+            type: object
+            required: [backend]
+            properties: { backend: { enum: [jacobian, drake_optimization, pink] } }
+            default:
+              backend: pink
+              solver: proxqp
+              dt: 0.05
+              max_iterations: 200
+              damping: 1.0e-8
+              position_cost: 1.0
+              orientation_cost: 1.0
+              posture_cost: 1.0e-3
+              joint_limit_posture_margin: 0.0
+              lm_damping: 1.0e-6
+              gain: 0.5
+              safety_break: true
+          # a floor box at this z (m) keeps plans above it; null for none
+          floor_z: { type: [number, "null"], default: null }
+          # ignore_object / hold_object: how far past an object's box the voxel map is cut (m); wider when held
+          object_cut_margin_m: { type: number, default: 0.02 }
+          object_hold_margin_m: { type: number, default: 0.03 }
+          # hold_object: the carried box starts this far above the surface (m)
+          object_hold_clearance_m: { type: number, default: 0.01 }
+          # fixed mount edges (Transform) published with the robot's own tf, e.g. an eye-in-hand camera
+          static_transforms: { type: array, items: { type: object }, default: [] }
+          # the frame voxel_map's clouds are in
+          world_frame: { type: string, default: world }
+          # must equal the mapper's voxel size
+          voxel_map_resolution: { type: number, exclusiveMinimum: 0, default: 0.05 }
+          default_speed_scale: { type: number, exclusiveMinimum: 0, maximum: 1, default: 1.0 }
+          linear_speed_scale: { type: number, exclusiveMinimum: 0, maximum: 1, default: 0.5 }
+          execution_timeout: { type: number, exclusiveMinimum: 0, default: 60.0 }
+          # trajectory task -> the model joints it drives; {} = one task drives every joint. A joint in two is refused
+          trajectory_tasks:
+            type: object
+            additionalProperties: { type: array, items: { type: string } }
+            default: {}
+          # planning group -> the coordinator task of its scalar gripper
+          gripper_tasks: { type: object, additionalProperties: { type: string }, default: {} }
+  # each Object travels as a dataclass (tag 4048) over the CBOR transport (pLCM / pZenoh), its fields including
+  # Detection3D's; the messages among them (center, size, pose, pointcloud) as tag 4047
+  DetectedObjects:
+    - cbor
+    - use: cddl
+      rule: |
+        [* #6.4048(["dimos.perception.experimental.object:Object", {
+          object_id: tstr,
+          center: #6.4047(["dimos.msgs.geometry_msgs.Vector3:Vector3", bstr]),
+          size: #6.4047(["dimos.msgs.geometry_msgs.Vector3:Vector3", bstr]),
+          pose: #6.4047(["dimos.msgs.geometry_msgs.PoseStamped:PoseStamped", bstr]),
+          pointcloud: #6.4047(["dimos.msgs.sensor_msgs.PointCloud2:PointCloud2", bstr]),
+          * tstr => any,
+        }])]
+  PoseValue:
+    - use: dimos.MsgValue
+      class: "dimos.msgs.geometry_msgs.Pose:Pose"
+    - at: [lcm]
+      encodings: msgs.geometry_msgs.Pose
+  Vector3Value:
+    - use: dimos.MsgValue
+      class: "dimos.msgs.geometry_msgs.Vector3:Vector3"
+    - at: [lcm]
+      encodings: msgs.geometry_msgs.Vector3
+  # null: default_speed_scale
+  SpeedScale: [cbor, { use: json-schema, schema: { type: [number, "null"], exclusiveMinimum: 0, maximum: 1 } }]
+  # seconds; null waits without limit
+  Timeout: [cbor, { use: json-schema, schema: { type: [number, "null"], minimum: 0, maximum: 1.7976931348623157e308 } }]
+  ObstacleShape: [cbor, { use: cddl, rule: '"box" / "sphere" / "cylinder" / "mesh"' }]
+  # box: x, y, z; sphere: radius; cylinder: radius, height (m); none for a mesh
+  Dimensions: [cbor, { use: cddl, rule: "[* (float / int)] / null" }]
+  OptionalStrList: [cbor, { use: cddl, rule: "[* tstr] / null" }]
+  ObjectBox: [cbor, { use: cddl, path: cddl/object-box.cddl, sha256: 633d84e4974a226fbb3158ed7dfb4feadcfb61140d6b80bbbfdec44027898367 }]
+  Snapshot: [cbor, { use: cddl, path: cddl/snapshot.cddl, sha256: a747340f2ffe01d2ae3bc2168948396f7569d2b910929d2ed9e2ea714e8e951a }]
+  PlanningGroups: [cbor, { use: cddl, path: cddl/planning-groups.cddl, sha256: 6ab99b6dcc2efc6733077a2e83c842b1a90a520a3a64c371e3c41add02778312 }]
+  PlanResult: [cbor, { use: cddl, path: cddl/plan-result.cddl, sha256: 771598e311b8cdba920c9a976a101eb7b5aa83a941ff62410cf80baedce8030a }]
+  MoveResult: [cbor, { use: cddl, path: cddl/move-result.cddl, sha256: efc49d30aa07bbaea06399bd42a6073c9ae4974813f4a10c731a0b21caf96d98 }]
+  ExecutionResult: [cbor, { use: cddl, path: cddl/execution-result.cddl, sha256: ff246178274b77f920a27b5beb18d5bfc390bbc16c0774ad10411738cb3a90dc }]
+  CommandResult: [cbor, { use: cddl, path: cddl/command-result.cddl, sha256: 0578d1077c9e96a4ccac1e9b8f4077314ab82c4774a93f29af41ff2c01e3de74 }]
+
+imports:
+  msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

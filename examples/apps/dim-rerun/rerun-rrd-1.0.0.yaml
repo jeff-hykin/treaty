@@ -1,0 +1,5 @@
+kind: unenforced
+version: 1.0.0
+documentation: |
+  A Rerun recording (.rrd): Rerun's own file format, as `rerun` and the Rerun SDKs write it (a file header, then a
+  stream of encoded log messages). Its layout changes with Rerun's version; Rerun's viewer reads it.

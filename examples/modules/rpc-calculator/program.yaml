@@ -1,0 +1,45 @@
+# Calculator (dimos examples/rpc_calls.py). The provider half of dimos's RPC example: two RPCs that add numbers.
+# rpc-client calls it through a ComputeSpec module reference.
+
+name: rpc-calculator
+version: 0.1.0
+
+follows:
+  - dimos-module@2.0.0:
+      name: Calculator
+      # the class lives in an example script; this is its path when examples/ is importable
+      runs: { python: "examples.rpc_calls:Calculator" }
+      rpcs:
+        compute1:
+          description: a + b
+          args: !encoding IntPair
+          returns: !encoding dimos.Int
+        compute2:
+          description: a + b
+          args: !encoding NumberPair
+          # annotated float, but python's a + b of two ints is an int
+          returns: !encoding dimos.Number
+
+encodings:
+  IntPair:
+    - cbor
+    - use: dimos.RpcCall
+      params: [a, b]
+    - at: [a]
+      encodings: dimos.Int
+    - at: [b]
+      encodings: dimos.Int
+  NumberPair:
+    - cbor
+    - use: dimos.RpcCall
+      params: [a, b]
+    - at: [a]
+      encodings: dimos.Number
+    - at: [b]
+      encodings: dimos.Number
+
+imports:
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 76fba830ec69439bf28e55cafa81914ccedd09c73de2abc868595e20afb08143 }
+
+standards:
+  dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: b7d0588bdcfa01347a08fc1261dfabe08fb96c494970124d2a642737e189bc74 }

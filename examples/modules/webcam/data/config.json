@@ -1,0 +1,19 @@
+{
+  "frame_id": "camera_link",
+  "transform": {
+    "translation": { "x": 0.0, "y": 0.0, "z": 0.0 },
+    "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+    "frame_id": "base_link",
+    "child_frame_id": "camera_link"
+  },
+  "hardware": {
+    "camera_index": "/dev/v4l/by-id/usb-Logitech_C920-video-index0",
+    "width": 1280,
+    "height": 720,
+    "fps": 30.0,
+    "camera_info": {},
+    "frame_id_prefix": "front",
+    "stereo_slice": null
+  },
+  "frequency": 5.0
+}
