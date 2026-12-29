@@ -52,11 +52,19 @@ follows:
                         - at: [method]
                           encodings: dimos.Str
                         - at: [kwargs]
-                          encodings: [cbor, { use: cddl, rule: "{ * tstr => any } / null" }]
-                      returns: !encoding [cbor, dimos.Any]
+                          encodings:
+                            - cbor
+                            - use: cddl
+                              rule: "{ * tstr => any } / null"
+                      returns: !encoding
+                        - cbor
+                        - dimos.Any
                     get_joint_positions:
                       args: !encoding dimos.NoArgs
-                      returns: !encoding [cbor, { use: cddl, rule: "{ * tstr => float / int }" }]
+                      returns: !encoding
+                        - cbor
+                        - use: cddl
+                          rule: "{ * tstr => float / int }"
             # PointCloudBoxFilterSpec: ignore_object / hold_object cut the target out of the voxel map
             _box_filter: !encoding
               use: dimos.ModuleRef
@@ -76,7 +84,9 @@ follows:
                           encodings: Vector3Value
                         - at: [frame_id]
                           encodings: dimos.OptionalStr
-                      returns: !encoding [cbor, dimos.Bool]
+                      returns: !encoding
+                        - cbor
+                        - dimos.Bool
                     clear_box:
                       args: !encoding
                         - cbor
@@ -84,7 +94,9 @@ follows:
                           params: [name]
                         - at: [name]
                           encodings: dimos.Str
-                      returns: !encoding [cbor, dimos.Bool]
+                      returns: !encoding
+                        - cbor
+                        - dimos.Bool
             # RidingBoxFilterSpec: hold_object keeps a box riding on the tool tip out of the voxel map
             _riding: !encoding
               use: dimos.ModuleRef
@@ -104,7 +116,9 @@ follows:
                           encodings: Vector3Value
                         - at: [frame_id]
                           encodings: dimos.Str
-                      returns: !encoding [cbor, dimos.Bool]
+                      returns: !encoding
+                        - cbor
+                        - dimos.Bool
                     drop_box:
                       args: !encoding
                         - cbor
@@ -112,7 +126,9 @@ follows:
                           params: [name]
                         - at: [name]
                           encodings: dimos.Str
-                      returns: !encoding [cbor, dimos.Bool]
+                      returns: !encoding
+                        - cbor
+                        - dimos.Bool
           rpcs:
             get_state:
               description: one snapshot of every planning group (joints, end-effector pose, gripper, presets) and the
@@ -129,7 +145,10 @@ follows:
                 - use: dimos.RpcCall
                   params: [targets, { speed_scale: { default: null } }]
                 - at: [targets]
-                  encodings: [cbor, { use: cddl, rule: "{ + tstr => #6.4047([\"dimos.msgs.sensor_msgs.JointState:JointState\", bstr]) }" }]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      rule: "{ + tstr => #6.4047([\"dimos.msgs.sensor_msgs.JointState:JointState\", bstr]) }"
                 - at: [speed_scale]
                   encodings: SpeedScale
               returns: !encoding PlanResult
@@ -140,7 +159,10 @@ follows:
                 - use: dimos.RpcCall
                   params: [targets, { speed_scale: { default: null } }]
                 - at: [targets]
-                  encodings: [cbor, { use: cddl, rule: "{ + tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }" }]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      rule: "{ + tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }"
                 - at: [speed_scale]
                   encodings: SpeedScale
               returns: !encoding PlanResult
@@ -183,7 +205,11 @@ follows:
                 - use: dimos.RpcCall
                   params: [{ plan: { default: null } }, { duration: { default: null } }]
                 - at: [plan]
-                  encodings: [cbor, { use: cddl, path: cddl/optional-generated-plan.cddl, sha256: f7e2de41937f613cf81bc1cc3c763b128f7bf113ca8859db8c32ad14350f9277 }]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      path: cddl/optional-generated-plan.cddl
+                      sha256: f7e2de41937f613cf81bc1cc3c763b128f7bf113ca8859db8c32ad14350f9277
                 - at: [duration]
                   encodings: Timeout
               returns: !encoding CommandResult
@@ -193,7 +219,9 @@ follows:
             get_visualization_url:
               description: the visualizer's URL, null when visualization is off
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, dimos.OptionalStr]
+              returns: !encoding
+                - cbor
+                - dimos.OptionalStr
             execute:
               description: dispatch the pending plan to the coordinator's trajectory tasks; blocking waits for the outcome
               args: !encoding
@@ -227,7 +255,11 @@ follows:
                 - use: dimos.RpcCall
                   params: [candidates]
                 - at: [candidates]
-                  encodings: [cbor, { use: cddl, path: cddl/grasp-candidate-array.cddl, sha256: 311c8a7828296dc652df4c4e507bdfc586b687e12bac4264dd5dc97fea02de64 }]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      path: cddl/grasp-candidate-array.cddl
+                      sha256: 311c8a7828296dc652df4c4e507bdfc586b687e12bac4264dd5dc97fea02de64
               returns: !encoding dimos.ReturnsNothing
             set_gripper_position:
               description: a planning group's gripper opening, 0.0 closed to 1.0 open
@@ -236,7 +268,10 @@ follows:
                 - use: dimos.RpcCall
                   params: [position, { planning_group: { default: null } }]
                 - at: [position]
-                  encodings: [cbor, { use: json-schema, schema: { type: number, minimum: 0, maximum: 1 } }]
+                  encodings:
+                    - cbor
+                    - use: json-schema
+                      schema: { type: number, minimum: 0, maximum: 1 }
                 - at: [planning_group]
                   encodings: dimos.OptionalStr
               returns: !encoding CommandResult
@@ -248,11 +283,17 @@ follows:
                   params: [{ min_duration: { default: 0.0 } }]
                 - at: [min_duration]
                   encodings: dimos.Number
-              returns: !encoding [cbor, { use: cddl, rule: uint }]
+              returns: !encoding
+                - cbor
+                - use: cddl
+                  rule: uint
             get_obstacles:
               description: the planning world's obstacle poses by name
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, { use: cddl, rule: "{ * tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }" }]
+              returns: !encoding
+                - cbor
+                - use: cddl
+                  rule: "{ * tstr => #6.4047([\"dimos.msgs.geometry_msgs.PoseStamped:PoseStamped\", bstr]) }"
             add_obstacle:
               description: add an obstacle; returns its id, "" when refused (unknown shape, mesh without mesh_path)
               args: !encoding
@@ -277,7 +318,9 @@ follows:
                   encodings: dimos.OptionalStr
                 - at: [touch_links]
                   encodings: OptionalStrList
-              returns: !encoding [cbor, dimos.Str]
+              returns: !encoding
+                - cbor
+                - dimos.Str
             update_obstacle:
               description: replace a whole obstacle by name; raises on an unknown shape or a mesh without mesh_path
               args: !encoding
@@ -301,8 +344,13 @@ follows:
                 - at: [mesh_path]
                   encodings: dimos.OptionalStr
                 - at: [color]
-                  encodings: [cbor, { use: cddl, rule: "[4*4 (float / int)] / null" }]
-              returns: !encoding [cbor, dimos.Bool]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      rule: "[4*4 (float / int)] / null"
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             update_obstacle_pose:
               args: !encoding
                 - cbor
@@ -312,7 +360,9 @@ follows:
                   encodings: dimos.Str
                 - at: [pose]
                   encodings: PoseValue
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             attach_obstacle:
               description: carry an obstacle on a robot link (attach only after lifting it clear)
               args: !encoding
@@ -325,7 +375,9 @@ follows:
                   encodings: dimos.Str
                 - at: [touch_links]
                   encodings: OptionalStrList
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             remove_obstacle:
               args: !encoding
                 - cbor
@@ -333,7 +385,9 @@ follows:
                   params: [obstacle_id]
                 - at: [obstacle_id]
                   encodings: dimos.Str
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             ignore_object:
               description: cut the object about to be grasped out of the voxel map (needs _box_filter); returns what it did
               args: !encoding
@@ -342,7 +396,9 @@ follows:
                   params: [box]
                 - at: [box]
                   encodings: ObjectBox
-              returns: !encoding [cbor, dimos.Str]
+              returns: !encoding
+                - cbor
+                - dimos.Str
             hold_object:
               description: carry the object the gripper closed on, riding on the tool tip (needs _box_filter and _riding)
               args: !encoding
@@ -351,11 +407,15 @@ follows:
                   params: [box]
                 - at: [box]
                   encodings: ObjectBox
-              returns: !encoding [cbor, dimos.Str]
+              returns: !encoding
+                - cbor
+                - dimos.Str
             release_object:
               description: let the held or ignored object back into the voxel map
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, dimos.Str]
+              returns: !encoding
+                - cbor
+                - dimos.Str
 
 encodings:
   Config:
@@ -476,24 +536,67 @@ encodings:
     - at: [lcm]
       encodings: msgs.geometry_msgs.Vector3
   # null: default_speed_scale
-  SpeedScale: [cbor, { use: json-schema, schema: { type: [number, "null"], exclusiveMinimum: 0, maximum: 1 } }]
+  SpeedScale:
+    - cbor
+    - use: json-schema
+      schema: { type: [number, "null"], exclusiveMinimum: 0, maximum: 1 }
   # seconds; null waits without limit
-  Timeout: [cbor, { use: json-schema, schema: { type: [number, "null"], minimum: 0, maximum: 1.7976931348623157e308 } }]
-  ObstacleShape: [cbor, { use: cddl, rule: '"box" / "sphere" / "cylinder" / "mesh"' }]
+  Timeout:
+    - cbor
+    - use: json-schema
+      schema: { type: [number, "null"], minimum: 0, maximum: 1.7976931348623157e308 }
+  ObstacleShape:
+    - cbor
+    - use: cddl
+      rule: '"box" / "sphere" / "cylinder" / "mesh"'
   # box: x, y, z; sphere: radius; cylinder: radius, height (m); none for a mesh
-  Dimensions: [cbor, { use: cddl, rule: "[* (float / int)] / null" }]
-  OptionalStrList: [cbor, { use: cddl, rule: "[* tstr] / null" }]
-  ObjectBox: [cbor, { use: cddl, path: cddl/object-box.cddl, sha256: 633d84e4974a226fbb3158ed7dfb4feadcfb61140d6b80bbbfdec44027898367 }]
-  Snapshot: [cbor, { use: cddl, path: cddl/snapshot.cddl, sha256: a747340f2ffe01d2ae3bc2168948396f7569d2b910929d2ed9e2ea714e8e951a }]
-  PlanningGroups: [cbor, { use: cddl, path: cddl/planning-groups.cddl, sha256: 6ab99b6dcc2efc6733077a2e83c842b1a90a520a3a64c371e3c41add02778312 }]
-  PlanResult: [cbor, { use: cddl, path: cddl/plan-result.cddl, sha256: 771598e311b8cdba920c9a976a101eb7b5aa83a941ff62410cf80baedce8030a }]
-  MoveResult: [cbor, { use: cddl, path: cddl/move-result.cddl, sha256: efc49d30aa07bbaea06399bd42a6073c9ae4974813f4a10c731a0b21caf96d98 }]
-  ExecutionResult: [cbor, { use: cddl, path: cddl/execution-result.cddl, sha256: ff246178274b77f920a27b5beb18d5bfc390bbc16c0774ad10411738cb3a90dc }]
-  CommandResult: [cbor, { use: cddl, path: cddl/command-result.cddl, sha256: 0578d1077c9e96a4ccac1e9b8f4077314ab82c4774a93f29af41ff2c01e3de74 }]
+  Dimensions:
+    - cbor
+    - use: cddl
+      rule: "[* (float / int)] / null"
+  OptionalStrList:
+    - cbor
+    - use: cddl
+      rule: "[* tstr] / null"
+  ObjectBox:
+    - cbor
+    - use: cddl
+      path: cddl/object-box.cddl
+      sha256: 633d84e4974a226fbb3158ed7dfb4feadcfb61140d6b80bbbfdec44027898367
+  Snapshot:
+    - cbor
+    - use: cddl
+      path: cddl/snapshot.cddl
+      sha256: a747340f2ffe01d2ae3bc2168948396f7569d2b910929d2ed9e2ea714e8e951a
+  PlanningGroups:
+    - cbor
+    - use: cddl
+      path: cddl/planning-groups.cddl
+      sha256: 6ab99b6dcc2efc6733077a2e83c842b1a90a520a3a64c371e3c41add02778312
+  PlanResult:
+    - cbor
+    - use: cddl
+      path: cddl/plan-result.cddl
+      sha256: 771598e311b8cdba920c9a976a101eb7b5aa83a941ff62410cf80baedce8030a
+  MoveResult:
+    - cbor
+    - use: cddl
+      path: cddl/move-result.cddl
+      sha256: efc49d30aa07bbaea06399bd42a6073c9ae4974813f4a10c731a0b21caf96d98
+  ExecutionResult:
+    - cbor
+    - use: cddl
+      path: cddl/execution-result.cddl
+      sha256: ff246178274b77f920a27b5beb18d5bfc390bbc16c0774ad10411738cb3a90dc
+  CommandResult:
+    - cbor
+    - use: cddl
+      path: cddl/command-result.cddl
+      sha256: 0578d1077c9e96a4ccac1e9b8f4077314ab82c4774a93f29af41ff2c01e3de74
 
 imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
-  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 5d4b8a7e724aa327abc3d949c9d613fd2c6f5a5ecfb337407caaa51d6d74e21e }
 
 standards:
   dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: ac23a12d8ad71871c7f64fe70f4cc2904a8ae4c5d0844e3349f881737bfc0d5f }

@@ -85,14 +85,20 @@ follows:
           messages: [declare_subscriber, put]
           key_exprs: ["dimos/orchestrator_state/std_msgs.String"]
           permission: allow
-          encoding: !encoding [msgs.std_msgs.String, { at: [data], encodings: json }]
+          encoding: !encoding
+            - msgs.std_msgs.String
+            - at: [data]
+              encodings: json
       write:
         # always true: publish the state now, rather than at the next step
         - id: state-request
           messages: [put]
           key_exprs: ["dimos/orchestrator_state_request/std_msgs.Bool"]
           permission: allow
-          encoding: !encoding [msgs.std_msgs.Bool, { at: [data], encodings: { use: json-schema, schema: { const: true } } }]
+          encoding: !encoding
+            - msgs.std_msgs.Bool
+            - at: [data]
+              encodings: { use: json-schema, schema: { const: true } }
 imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
 standards:

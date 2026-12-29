@@ -13,9 +13,15 @@ encodings:
   NdArray: { use: { path: dimos-ndarray-1.0.0.yaml, sha256: 2f6434d8e7c366bb09f4a347983f7e14349b259f5628cc38e6bcc59f946e6233 } }
   ModuleRef: { use: { path: dimos-module-ref-1.0.0.yaml, sha256: 7f251ceafb2d9ef3b2141c0f5c5f9bc207158cfd8b281f6a99076271cd2f5b42 } }
   # an RPC with no arguments: python sends ((), {})
-  NoArgs: [cbor, { use: RpcCall, params: [] }]
+  NoArgs:
+    - cbor
+    - use: RpcCall
+      params: []
   # an RPC that returns nothing: None
-  ReturnsNothing: [cbor, { use: cddl, rule: "null" }]
+  ReturnsNothing:
+    - cbor
+    - use: cddl
+      rule: "null"
   Bool: { use: cddl, rule: bool }
   Int: { use: cddl, rule: int }
   # python callers may send 2 for 2.0

@@ -67,17 +67,25 @@ follows:
                   encodings: TwistValue
                 - at: [duration]
                   encodings: NonNegativeNumber
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             standup:
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             liedown:
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             balance_stand:
               description: BalanceStand, the neutral state for switching locomotion modes
               args: !encoding dimos.NoArgs
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             set_rage_mode:
               description: rage mode (about 2.5 m/s) on or off; a no-op in simulation
               args: !encoding
@@ -86,7 +94,9 @@ follows:
                   params: [enable]
                 - at: [enable]
                   encodings: dimos.Bool
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             sport_command:
               description: a parameterless SPORT_MOD command by its Unitree api_id (Hello, Damp, ...)
               args: !encoding
@@ -95,7 +105,9 @@ follows:
                   params: [api_id]
                 - at: [api_id]
                   encodings: dimos.Int
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             set_light:
               description: head LED brightness, 0 (off) to 10
               args: !encoding
@@ -103,8 +115,13 @@ follows:
                 - use: dimos.RpcCall
                   params: [level]
                 - at: [level]
-                  encodings: [cbor, { use: cddl, rule: "0..10" }]
-              returns: !encoding [cbor, dimos.Bool]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      rule: "0..10"
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             set_obstacle_avoidance:
               args: !encoding
                 - cbor
@@ -112,7 +129,9 @@ follows:
                   params: [{ enabled: { default: true } }]
                 - at: [enabled]
                   encodings: dimos.Bool
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             switch_joystick:
               description: the firmware's joystick listening on or off (WASD stick emulation needs it on)
               args: !encoding
@@ -121,7 +140,9 @@ follows:
                   params: [{ enable: { default: true } }]
                 - at: [enable]
                   encodings: dimos.Bool
-              returns: !encoding [cbor, dimos.Bool]
+              returns: !encoding
+                - cbor
+                - dimos.Bool
             stop_movement:
               description: zero the base now
               args: !encoding dimos.NoArgs
@@ -139,8 +160,14 @@ follows:
                 - at: [topic]
                   encodings: dimos.Str
                 - at: [data]
-                  encodings: [cbor, { use: cddl, rule: "{ * tstr => any }" }]
-              returns: !encoding [cbor, { use: cddl, rule: "{ * any => any }" }]
+                  encodings:
+                    - cbor
+                    - use: cddl
+                      rule: "{ * tstr => any }"
+              returns: !encoding
+                - cbor
+                - use: cddl
+                  rule: "{ * any => any }"
             status:
               description: a snapshot of the connection (ConnectionModule.status)
               args: !encoding dimos.NoArgs
@@ -222,8 +249,14 @@ encodings:
       class: "dimos.msgs.geometry_msgs.Twist:Twist"
     - at: [lcm]
       encodings: msgs.geometry_msgs.Twist
-  NonNegativeNumber: [cbor, { use: cddl, rule: "(0.0..1.7976931348623157e308) / uint" }]
-  BatteryPercent: [cbor, { use: cddl, rule: "0..100 / null" }]
+  NonNegativeNumber:
+    - cbor
+    - use: cddl
+      rule: "(0.0..1.7976931348623157e308) / uint"
+  BatteryPercent:
+    - cbor
+    - use: cddl
+      rule: "0..100 / null"
   # a dataclass reply: tag 4048 [class, {field: value}]
   ConnectionStatus:
     - cbor
@@ -243,7 +276,7 @@ encodings:
 
 imports:
   msgs: { path: ../../dimos/messages/index.yaml, sha256: 6b56fbc010ad49ee7ac71008929127aee428429ff9b994f549214e9fcdaa5132 }
-  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 4568814f1d3bdb697172d2a861ce2b188eb28d0fc4522e1094c185b511dbc702 }
+  dimos: { path: ../../dimos/encodings/index.yaml, sha256: 5d4b8a7e724aa327abc3d949c9d613fd2c6f5a5ecfb337407caaa51d6d74e21e }
 
 standards:
   dimos-module@2.0.0: { path: ../../dimos/standards/dimos-module-2.0.0.yaml, sha256: ac23a12d8ad71871c7f64fe70f4cc2904a8ae4c5d0844e3349f881737bfc0d5f }
